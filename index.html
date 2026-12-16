@@ -1,0 +1,3362 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BANG! - Trò Chơi Thẻ Bài Cao Bồi Viễn Tây</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;900&family=Inter:wght@400;500;600;700&family=Rye&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --wood-dark: #1d110a;
+      --wood-mid: #331e12;
+      --wood-light: #4e2f1d;
+      --parchment: #f4e6cc;
+      --parchment-dark: #dfd0b1;
+      --brass: #d4a347;
+      --crimson: #9e2222;
+      --felt: #1c3a2c;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: radial-gradient(circle at center, #3b2214 0%, #160c07 100%);
+      color: #f4e6cc;
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+      min-height: 100vh;
+    }
+
+    .font-western {
+      font-family: 'Rye', serif;
+      letter-spacing: 0.04em;
+    }
+
+    .font-cinzel {
+      font-family: 'Cinzel', serif;
+    }
+
+    /* Wood & Leather Textures */
+    .wood-panel {
+      background: linear-gradient(145deg, #2d1a0f 0%, #1c1009 100%);
+      border: 2px solid #755029;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 225, 165, 0.15);
+    }
+
+    .saloon-table {
+      background: radial-gradient(ellipse at center, #254d39 0%, #142c20 75%, #0c1b13 100%);
+      border: 10px solid #4a2a16;
+      box-shadow:
+        0 0 0 3px #8a5e2f,
+        0 20px 50px rgba(0, 0, 0, 0.85),
+        inset 0 0 60px rgba(0, 0, 0, 0.75);
+    }
+
+    /* Parchment Playing Card */
+    .bang-card {
+      background: linear-gradient(180deg, #faf1df 0%, #ead6b3 100%);
+      color: #26160c;
+      border-radius: 10px;
+      position: relative;
+      transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.55);
+    }
+
+    .bang-card.brown-border {
+      border: 3px solid #8c4a27;
+    }
+
+    .bang-card.blue-border {
+      border: 3px solid #24578a;
+    }
+
+    .bang-card.playable {
+      cursor: pointer;
+      box-shadow: 0 0 14px rgba(250, 204, 21, 0.75), 0 6px 14px rgba(0, 0, 0, 0.6);
+    }
+
+    .bang-card.playable:hover {
+      transform: translateY(-16px) scale(1.06);
+      z-index: 30;
+    }
+
+    .bang-card.selected-discard {
+      transform: translateY(-14px) scale(1.05);
+      border-color: #dc2626 !important;
+      box-shadow: 0 0 18px rgba(220, 38, 38, 0.9);
+    }
+
+    /* Target Highlight */
+    .valid-target {
+      cursor: pointer !important;
+      animation: pulseTarget 1.2s infinite;
+      border-color: #facc15 !important;
+    }
+
+    @keyframes pulseTarget {
+      0%, 100% {
+        box-shadow: 0 0 0 2px #facc15, 0 0 18px rgba(250, 204, 21, 0.8);
+      }
+      50% {
+        box-shadow: 0 0 0 5px #ef4444, 0 0 28px rgba(239, 68, 68, 0.95);
+      }
+    }
+
+    .active-turn-seat {
+      border-color: #eab308 !important;
+      box-shadow: 0 0 22px rgba(234, 179, 8, 0.55), inset 0 0 12px rgba(234, 179, 8, 0.2);
+    }
+
+    /* Floating FX */
+    @keyframes floatUpFade {
+      0% {
+        opacity: 1;
+        transform: translate(-50%, 0) scale(0.85);
+      }
+      25% {
+        transform: translate(-50%, -12px) scale(1.15);
+      }
+      100% {
+        opacity: 0;
+        transform: translate(-50%, -55px) scale(1);
+      }
+    }
+
+    .floating-fx {
+      position: fixed;
+      pointer-events: none;
+      z-index: 9999;
+      font-family: 'Rye', serif;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
+      animation: floatUpFade 1.3s ease-out forwards;
+    }
+
+    /* Countdown Progress Bar */
+    .countdown-track {
+      background: rgba(0, 0, 0, 0.55);
+      border: 1px solid rgba(212, 163, 71, 0.5);
+      overflow: hidden;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(0, 0, 0, 0.3);
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #755029;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body class="flex flex-col min-h-screen">
+
+  <!-- TOP NAVIGATION BAR -->
+  <header class="w-full px-3 py-2 bg-[#140b06]/90 border-b border-[#6e4923] flex flex-wrap items-center justify-between gap-2 z-40">
+    <div class="flex items-center gap-2.5">
+      <span class="text-2xl">🤠</span>
+      <h1 class="font-western text-xl sm:text-2xl text-amber-400 drop-shadow">BANG!</h1>
+      <span id="network-mode-badge" class="text-[11px] font-semibold bg-emerald-950/80 text-emerald-300 px-2.5 py-0.5 rounded-full border border-emerald-700/60">
+        🌐 Online Multiplayer
+      </span>
+      <span id="header-room-badge" class="hidden text-xs font-bold bg-amber-900/90 text-amber-200 px-2.5 py-0.5 rounded border border-amber-500/60">
+        Phòng: <span id="header-room-code" class="text-amber-400">----</span>
+      </span>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <button id="btn-speed" onclick="toggleSpeed()" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-950 hover:bg-amber-900 border border-amber-700/60 text-amber-200 transition">
+        Tốc độ AI: <span id="speed-label">1x</span>
+      </button>
+      <button id="btn-sound" onclick="toggleSound()" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-950 hover:bg-amber-900 border border-amber-700/60 text-amber-200 transition">
+        🔊 Âm thanh: Bật
+      </button>
+      <button onclick="openRulesModal()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-600 hover:bg-amber-500 text-stone-950 shadow transition">
+        📜 Luật Chơi
+      </button>
+      <button id="btn-leave-room" onclick="leaveCurrentRoom()" class="hidden px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-900/90 hover:bg-red-800 border border-red-600/60 text-red-100 transition">
+        Rời Phòng
+      </button>
+    </div>
+  </header>
+
+  <!-- MULTIPLAYER LOBBY / WELCOME SCREEN -->
+  <main id="setup-screen" class="flex-1 flex items-center justify-center p-4">
+    <div class="wood-panel max-w-4xl w-full rounded-2xl p-5 sm:p-8 relative overflow-hidden">
+      <div class="text-center mb-6">
+        <div class="text-4xl sm:text-5xl mb-2">🔫🤠🌵</div>
+        <h2 class="font-western text-3xl sm:text-5xl text-amber-400 mb-2 drop-shadow-lg">BANG! ONLINE</h2>
+        <p class="text-amber-100/80 text-xs sm:text-sm max-w-2xl mx-auto">
+          Tạo phòng đấu súng cao bồi trực tuyến cùng bạn bè (4–7 người), tự động lấp đầy chỗ trống bằng AI Bots thông minh hoặc mở nhiều tab trình duyệt để chơi thử ngay lập tức!
+        </p>
+      </div>
+
+      <!-- STEP 1: ENTER / JOIN ROOM -->
+      <div id="lobby-entry-panel" class="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <!-- Player Profile & Create Room -->
+        <div class="bg-black/40 p-5 rounded-xl border border-amber-700/60 flex flex-col justify-between">
+          <div>
+            <h3 class="font-cinzel font-bold text-amber-300 text-base uppercase mb-3">
+              🤠 1. Danh Tính Tay Súng
+            </h3>
+            <label for="player-name-input" class="block text-xs text-amber-200/80 mb-1">Tên cao bồi của bạn:</label>
+            <input id="player-name-input" type="text" maxlength="18" placeholder="Nhập tên của bạn..." class="w-full p-2.5 rounded-lg bg-stone-900 border border-amber-600/70 text-amber-100 text-sm mb-3 focus:outline-none focus:border-amber-400" />
+
+            <label for="character-select" class="block text-xs text-amber-200/80 mb-1">Nhân vật ưu tiên (khi làm Chủ phòng):</label>
+            <select id="character-select" onchange="updateCharacterPreview()" class="w-full p-2.5 rounded-lg bg-stone-900 border border-amber-700 text-amber-100 text-sm mb-2 focus:outline-none focus:border-amber-400">
+              <option value="random">🎲 Ngẫu nhiên (1 trong 16 huyền thoại)</option>
+            </select>
+            <div id="character-preview-box" class="text-xs text-amber-200/80 bg-amber-950/50 p-2.5 rounded-lg border border-amber-800/40 min-h-[52px]">
+              Hệ thống sẽ chọn ngẫu nhiên một tay súng cao bồi với kỹ năng đặc biệt.
+            </div>
+          </div>
+
+          <button onclick="createOnlineRoom()" class="mt-4 w-full py-3 rounded-xl font-western text-lg bg-gradient-to-b from-amber-400 to-amber-600 hover:from-amber-300 hover:to-amber-500 text-stone-950 shadow-lg border-2 border-amber-200 transition transform hover:scale-[1.02]">
+            ➕ TẠO PHÒNG MỚI
+          </button>
+        </div>
+
+        <!-- Join Room by Code -->
+        <div class="bg-black/40 p-5 rounded-xl border border-amber-700/60 flex flex-col justify-between">
+          <div>
+            <h3 class="font-cinzel font-bold text-amber-300 text-base uppercase mb-3">
+              🚪 2. Tham Gia Phòng Có Sẵn
+            </h3>
+            <p class="text-xs text-amber-100/80 mb-4 leading-relaxed">
+              Nhập <strong>Mã Phòng 4 Ký Tự</strong> do chủ phòng chia sẻ để gia nhập bàn đấu súng trực tuyến.
+            </p>
+            <label for="join-room-code-input" class="block text-xs text-amber-200/80 mb-1">Mã phòng mời (4 ký tự):</label>
+            <input id="join-room-code-input" type="text" maxlength="4" placeholder="VD: B7K9" class="w-full p-3 rounded-lg bg-stone-900 border border-amber-600/70 text-amber-300 font-western text-2xl text-center tracking-[0.25em] uppercase mb-3 focus:outline-none focus:border-amber-400" />
+            <div id="lobby-error-msg" class="hidden text-xs text-red-300 bg-red-950/80 border border-red-600/60 p-2.5 rounded-lg mb-2"></div>
+          </div>
+
+          <div class="space-y-2.5">
+            <button onclick="joinOnlineRoom()" class="w-full py-3 rounded-xl font-western text-lg bg-gradient-to-b from-emerald-500 to-emerald-700 hover:from-emerald-400 hover:to-emerald-600 text-white shadow-lg border-2 border-emerald-300 transition transform hover:scale-[1.02]">
+              🔫 VÀO PHÒNG ĐẤU
+            </button>
+            <button onclick="quickSoloWithBots()" class="w-full py-2 rounded-xl font-semibold text-xs bg-stone-800/90 hover:bg-stone-700 text-amber-200 border border-amber-700/50 transition">
+              ⚡ Chơi Nhanh 1 Mình Với 4 AI Bots
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 2: WAITING ROOM LOBBY (4-7 PLAYERS) -->
+      <div id="waiting-room-panel" class="hidden space-y-4">
+        <div class="bg-black/45 p-4 rounded-xl border border-amber-600/60 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="text-xs text-amber-200/70 uppercase tracking-wider">Mã Phòng Mời Trực Tuyến</div>
+            <div class="flex items-center gap-3 mt-1">
+              <span id="lobby-room-code-display" class="font-western text-3xl sm:text-4xl text-amber-400 tracking-widest">----</span>
+              <button onclick="copyRoomCode()" id="btn-copy-code" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-stone-950 font-bold text-xs shadow transition">
+                📋 Sao chép mã
+              </button>
+            </div>
+          </div>
+
+          <div id="host-bot-controls" class="hidden flex flex-wrap items-center gap-2">
+            <button onclick="hostAddBot()" class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs border border-sky-300 shadow transition">
+              ➕ Thêm AI Bot
+            </button>
+            <button onclick="hostRemoveBot()" class="px-3.5 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-amber-200 font-bold text-xs border border-amber-700/60 transition">
+              ➖ Xóa Bot
+            </button>
+          </div>
+        </div>
+
+        <!-- Players in Lobby List -->
+        <div class="bg-black/35 p-4 rounded-xl border border-amber-800/50">
+          <div class="flex items-center justify-between mb-3">
+            <span class="font-cinzel font-bold text-amber-300 text-sm uppercase">
+              Danh Sách Tay Súng Trong Phòng (<span id="lobby-player-count">1</span>/7)
+            </span>
+            <span id="lobby-role-summary" class="text-xs text-amber-200/80">Cần tối thiểu 4 người</span>
+          </div>
+          <div id="lobby-players-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
+            <!-- Slots rendered dynamically -->
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
+          <button onclick="leaveCurrentRoom()" class="px-4 py-2.5 rounded-xl bg-red-950/90 hover:bg-red-900 text-red-200 border border-red-700/60 text-xs font-bold">
+            🚪 Thoát Phòng Chờ
+          </button>
+
+          <div id="host-start-wrapper" class="flex items-center gap-3">
+            <span id="waiting-host-hint" class="text-xs text-amber-200/80 italic">Đang chờ chủ phòng bắt đầu trận đấu...</span>
+            <button id="btn-start-match" onclick="hostStartMatch()" class="hidden px-8 py-3 rounded-xl font-western text-lg bg-gradient-to-b from-amber-400 to-amber-600 hover:from-amber-300 hover:to-amber-500 disabled:opacity-40 disabled:cursor-not-allowed text-stone-950 shadow-xl border-2 border-amber-200 transition">
+              🔥 BẮT ĐẦU TRẬN ĐẤU
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- MAIN GAME ARENA -->
+  <main id="game-arena" class="hidden flex-1 flex flex-col justify-between p-2 sm:p-3 gap-2 max-w-[1440px] w-full mx-auto">
+
+    <!-- OPPONENTS GRID (Top & Sides) -->
+    <section id="opponents-container" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+      <!-- Opponent seats rendered dynamically -->
+    </section>
+
+    <!-- CENTER SALOON TABLE (Deck, Discard, Turn Banner + Countdown, Action Log & Quick Chat) -->
+    <section class="saloon-table rounded-3xl p-3 sm:p-4 grid grid-cols-1 lg:grid-cols-12 gap-3 items-center">
+      <!-- Left: Draw & Discard Piles -->
+      <div class="lg:col-span-3 flex items-center justify-center gap-3">
+        <!-- Draw Pile -->
+        <div class="flex flex-col items-center">
+          <div class="w-18 h-24 sm:w-20 sm:h-28 rounded-xl bg-gradient-to-br from-amber-900 to-stone-950 border-2 border-amber-500/70 shadow-lg flex flex-col items-center justify-center relative px-2">
+            <span class="font-western text-amber-400 text-xs sm:text-sm">BANG!</span>
+            <span class="text-xl sm:text-2xl mt-1">🃏</span>
+            <span id="draw-pile-count" class="absolute -bottom-2.5 bg-amber-600 text-stone-950 font-bold text-xs px-2 py-0.5 rounded-full border border-amber-200 shadow">
+              80
+            </span>
+          </div>
+          <span class="text-[11px] text-amber-200/80 mt-3 font-medium">Chồng Rút</span>
+        </div>
+
+        <!-- Discard Pile -->
+        <div class="flex flex-col items-center">
+          <div id="discard-pile-slot" class="w-18 h-24 sm:w-20 sm:h-28 rounded-xl border-2 border-dashed border-amber-400/40 bg-black/30 flex items-center justify-center text-center p-1">
+            <span class="text-xs text-amber-200/50">Trống</span>
+          </div>
+          <span class="text-[11px] text-amber-200/80 mt-3 font-medium">Bài Bỏ (<span id="discard-pile-count">0</span>)</span>
+        </div>
+      </div>
+
+      <!-- Center: Turn Banner, Reaction Countdown & Target Prompt -->
+      <div class="lg:col-span-4 flex flex-col items-center justify-center text-center bg-black/40 rounded-2xl p-3 border border-amber-500/35">
+        <div id="turn-banner" class="font-cinzel font-bold text-sm sm:text-base text-amber-300">
+          Lượt của Cảnh Sát Trưởng
+        </div>
+        <div id="phase-banner" class="text-xs text-emerald-300 mt-0.5 font-medium">
+          Giai đoạn hành động
+        </div>
+
+        <!-- Reaction Window Countdown Bar -->
+        <div id="reaction-timer-box" class="hidden w-full mt-2">
+          <div class="flex justify-between text-[11px] font-bold text-amber-300 mb-1">
+            <span id="reaction-timer-label">⏳ Đang chờ phản hồi...</span>
+            <span id="reaction-timer-sec">20s</span>
+          </div>
+          <div class="countdown-track w-full h-2.5 rounded-full">
+            <div id="reaction-timer-fill" class="h-full bg-gradient-to-r from-red-500 via-amber-400 to-emerald-400 transition-all duration-200" style="width: 100%"></div>
+          </div>
+        </div>
+
+        <div id="instruction-banner" class="mt-2 text-xs text-amber-100 bg-amber-950/80 px-3 py-1.5 rounded-lg border border-amber-600/50 w-full">
+          Chọn một lá bài trên tay để đánh hoặc kết thúc lượt.
+        </div>
+        <button id="btn-cancel-target" onclick="cancelTargetSelection()" class="hidden mt-2 px-3 py-1 rounded-lg bg-red-700 hover:bg-red-600 text-white text-xs font-semibold">
+          ✖ Hủy chọn mục tiêu
+        </button>
+      </div>
+
+      <!-- Right: Action Log & Cowboy Quick Chat -->
+      <div class="lg:col-span-5 grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <!-- Action Log -->
+        <div class="bg-black/45 rounded-2xl p-2.5 border border-amber-700/40 flex flex-col h-40">
+          <div class="text-[11px] font-cinzel font-bold text-amber-400 uppercase tracking-wider border-b border-amber-800/50 pb-1 mb-1 flex justify-between">
+            <span>📜 Nhật Ký</span>
+            <span id="alive-counter" class="text-amber-200/80">Sống: 5/5</span>
+          </div>
+          <div id="action-log" class="flex-1 overflow-y-auto space-y-1 text-[11px] pr-1 leading-relaxed">
+            <!-- Logs injected here -->
+          </div>
+        </div>
+
+        <!-- Cowboy Quick Chat & Taunts -->
+        <div class="bg-black/45 rounded-2xl p-2.5 border border-amber-700/40 flex flex-col h-40">
+          <div class="text-[11px] font-cinzel font-bold text-amber-400 uppercase tracking-wider border-b border-amber-800/50 pb-1 mb-1">
+            💬 Trò Chuyện Nhanh
+          </div>
+          <div id="chat-messages-list" class="flex-1 overflow-y-auto space-y-1 text-[11px] pr-1 mb-1.5">
+            <div class="text-amber-200/50 italic">Gửi biểu cảm cao bồi tới cả bàn...</div>
+          </div>
+          <div class="grid grid-cols-2 gap-1">
+            <button onclick="sendQuickChat('🤠 Yeehaw!')" class="px-1.5 py-1 rounded bg-amber-950/90 hover:bg-amber-800 text-[10px] text-amber-200 border border-amber-700/50 truncate">🤠 Yeehaw!</button>
+            <button onclick="sendQuickChat('🙏 Đừng bắn tôi!')" class="px-1.5 py-1 rounded bg-amber-950/90 hover:bg-amber-800 text-[10px] text-amber-200 border border-amber-700/50 truncate">🙏 Đừng bắn tôi!</button>
+            <button onclick="sendQuickChat('🛡️ Tôi là Phó CS!')" class="px-1.5 py-1 rounded bg-amber-950/90 hover:bg-amber-800 text-[10px] text-sky-200 border border-sky-700/50 truncate">🛡️ Tôi là Phó CS!</button>
+            <button onclick="sendQuickChat('🎭 Coi chừng Phản Bội!')" class="px-1.5 py-1 rounded bg-amber-950/90 hover:bg-amber-800 text-[10px] text-purple-200 border border-purple-700/50 truncate">🎭 Coi chừng Phản Bội!</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- HUMAN PLAYER DASHBOARD (Bottom) -->
+    <section id="human-dashboard" class="wood-panel rounded-2xl p-3 flex flex-col lg:flex-row gap-3 items-stretch">
+      <!-- Left: Local Player Character, Role, HP & Equipment -->
+      <div class="lg:w-80 flex flex-col justify-between bg-black/35 rounded-xl p-3 border border-amber-700/50">
+        <div>
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-1.5">
+                <span class="font-bold text-amber-300 text-base" id="human-name">Bạn</span>
+                <span id="human-role-badge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-600 text-stone-950">
+                  Cảnh Sát Trưởng
+                </span>
+              </div>
+              <div class="font-cinzel font-bold text-sm text-amber-100 mt-0.5" id="human-char-name">
+                Willy the Kid
+              </div>
+            </div>
+            <!-- HP Bullets -->
+            <div id="human-hp-bullets" class="flex flex-wrap gap-1 justify-end max-w-[110px]" title="Điểm sinh mệnh">
+              <!-- Bullets -->
+            </div>
+          </div>
+
+          <p id="human-char-desc" class="text-[11px] text-amber-200/80 mt-1.5 leading-snug bg-amber-950/40 p-1.5 rounded border border-amber-900/50">
+            Mô tả kỹ năng nhân vật...
+          </p>
+        </div>
+
+        <!-- Equipped Weapon & Blue Cards -->
+        <div class="mt-2 pt-2 border-t border-amber-800/50">
+          <div class="text-[11px] text-amber-300/90 font-semibold mb-1 flex justify-between">
+            <span>Trang bị trước mặt:</span>
+            <span id="human-range-info" class="text-emerald-300">Tầm bắn: 1</span>
+          </div>
+          <div id="human-equipment-list" class="flex flex-wrap gap-1.5 min-h-[28px]">
+            <span class="text-[11px] text-stone-400 italic">Chưa có trang bị</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Center: Hand Cards -->
+      <div class="flex-1 flex flex-col justify-between bg-black/25 rounded-xl p-2.5 border border-amber-800/40">
+        <div class="flex items-center justify-between mb-1.5 px-1">
+          <span class="text-xs font-semibold text-amber-200">
+            Bài trên tay (<span id="human-hand-count">0</span> / Giới hạn cuối lượt: <span id="human-hand-limit">4</span>)
+          </span>
+          <span id="human-bang-status" class="text-[11px] text-amber-300/90">
+            Bang! trong lượt: 0/1
+          </span>
+        </div>
+
+        <div id="human-hand-cards" class="flex items-center gap-2 sm:gap-3 overflow-x-auto py-3 px-2 min-h-[156px]">
+          <!-- Cards rendered dynamically -->
+        </div>
+      </div>
+
+      <!-- Right: Action Controls -->
+      <div class="lg:w-48 flex flex-row lg:flex-col justify-center gap-2">
+        <button id="btn-sid-ketchum" onclick="activateSidKetchum()" class="hidden flex-1 lg:flex-none py-2.5 px-3 rounded-xl font-bold text-xs bg-emerald-700 hover:bg-emerald-600 text-white border border-emerald-400/60 shadow transition">
+          🩺 Kỹ năng Sid Ketchum<br/><span class="font-normal text-[10px]">Bỏ 2 lá hồi 1 máu</span>
+        </button>
+
+        <button id="btn-confirm-discard" onclick="confirmHumanDiscard()" class="hidden flex-1 lg:flex-none py-2.5 px-3 rounded-xl font-bold text-xs bg-red-600 hover:bg-red-500 text-white border border-red-300 shadow animate-pulse">
+          🗑️ Xác Nhận Bỏ Bài (<span id="discard-selected-count">0</span>)
+        </button>
+
+        <button id="btn-end-turn" onclick="humanEndTurn()" class="flex-1 lg:flex-none py-3 px-4 rounded-xl font-western text-sm bg-gradient-to-b from-amber-500 to-amber-700 hover:from-amber-400 hover:to-amber-600 disabled:opacity-40 disabled:cursor-not-allowed text-stone-950 font-bold border border-amber-200 shadow-lg transition">
+          Kết Thúc Lượt ⏭️
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <!-- INTERACTIVE DECISION MODAL (Reactions with 20s Countdown, Kit Carlson, General Store, etc.) -->
+  <div id="decision-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="wood-panel max-w-xl w-full rounded-2xl p-5 sm:p-6 shadow-2xl border-2 border-amber-500">
+      <div class="flex items-center justify-between gap-2 mb-1">
+        <h3 id="modal-title" class="font-western text-xl sm:text-2xl text-amber-400">Tiêu đề</h3>
+        <span id="modal-countdown-badge" class="hidden px-2.5 py-1 rounded-full bg-red-900 text-amber-200 font-bold text-xs border border-red-500">
+          ⏱️ 20s
+        </span>
+      </div>
+      <div id="modal-countdown-bar-wrap" class="hidden countdown-track w-full h-2 rounded-full mb-3">
+        <div id="modal-countdown-bar" class="h-full bg-amber-400 transition-all duration-200" style="width: 100%"></div>
+      </div>
+      <p id="modal-desc" class="text-sm text-amber-100/90 mb-4">Mô tả chi tiết tình huống...</p>
+      <div id="modal-cards-area" class="flex flex-wrap justify-center gap-3 mb-4 max-h-[55vh] overflow-y-auto p-1">
+        <!-- Cards or choices -->
+      </div>
+      <div id="modal-actions-area" class="flex flex-wrap justify-end gap-2">
+        <!-- Buttons -->
+      </div>
+    </div>
+  </div>
+
+  <!-- RULES & REFERENCE MODAL -->
+  <div id="rules-modal" class="hidden fixed inset-0 bg-black/85 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-5">
+    <div class="wood-panel max-w-4xl w-full max-h-[90vh] rounded-2xl flex flex-col overflow-hidden border-2 border-amber-500">
+      <div class="p-4 bg-black/40 border-b border-amber-700/60 flex justify-between items-center">
+        <h3 class="font-western text-xl sm:text-2xl text-amber-400">📜 Cẩm Nang Luật Chơi BANG!</h3>
+        <button onclick="closeRulesModal()" class="px-3 py-1 rounded-lg bg-red-800 hover:bg-red-700 text-white font-bold text-sm">Đóng ✖</button>
+      </div>
+      <div class="p-4 sm:p-6 overflow-y-auto space-y-5 text-sm text-amber-100/90 leading-relaxed">
+        <div>
+          <h4 class="font-cinzel font-bold text-amber-300 text-base mb-1">🌐 1. Chơi Online & Mở Nhiều Tab Thử Nghiệm</h4>
+          <p>Bạn có thể mở thêm tab trình duyệt mới, nhập mã phòng 4 ký tự để gia nhập cùng bàn chơi. Khi bị tấn công bằng <strong>Bang!</strong>, <strong>Gatling</strong>, <strong>Indians!</strong>, <strong>Duel</strong> hoặc chọn đồ ở <strong>General Store</strong>, hệ thống mở cửa sổ phản hồi 20 giây cho mục tiêu tương ứng.</p>
+        </div>
+        <div>
+          <h4 class="font-cinzel font-bold text-amber-300 text-base mb-1">🎯 2. Vai Trò & Điều Kiện Thắng</h4>
+          <ul class="list-disc pl-5 space-y-1">
+            <li><strong class="text-amber-400">Cảnh sát trưởng (Sheriff):</strong> Công khai vai trò, được <strong>+1 máu tối đa</strong>. Thắng khi tiêu diệt tất cả Kẻ ngoài vòng pháp luật và Kẻ phản bội.</li>
+            <li><strong class="text-sky-300">Phó cảnh sát (Deputy):</strong> Bí mật bảo vệ Cảnh sát trưởng. Thắng cùng Cảnh sát trưởng. (Nếu Cảnh sát trưởng bắn nhầm Phó, Cảnh sát trưởng mất hết bài trên tay và trang bị!).</li>
+            <li><strong class="text-red-400">Kẻ ngoài vòng pháp luật (Outlaw):</strong> Thắng ngay lập tức khi Cảnh sát trưởng bị hạ gục. Ai giết được Outlaw được thưởng rút 3 lá bài!</li>
+            <li><strong class="text-purple-300">Kẻ phản bội (Renegade):</strong> Thắng chỉ khi là người sống sót cuối cùng (phải hạ gục tất cả mọi người và giết Cảnh sát trưởng sau cùng).</li>
+          </ul>
+        </div>
+
+        <div>
+          <h4 class="font-cinzel font-bold text-amber-300 text-base mb-1">📏 2. Khoảng Cách & Tầm Bắn</h4>
+          <p>Khoảng cách cơ bản giữa hai người ngồi trên bàn tròn là số bước ngắn nhất theo chiều kim đồng hồ hoặc ngược chiều kim đồng hồ. Trang bị <strong>Mustang</strong> (+1 khoảng cách phòng thủ) và <strong>Scope</strong> (-1 khoảng cách tấn công) sẽ cộng/trừ vào khoảng cách thực tế (tối thiểu là 1).</p>
+        </div>
+
+        <div>
+          <h4 class="font-cinzel font-bold text-amber-300 text-base mb-1">🃏 3. Các Loại Lá Bài (80 Lá)</h4>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+            <div class="bg-black/35 p-2.5 rounded-lg border border-amber-800/50">
+              <strong class="text-amber-300">Bang! (25 lá):</strong> Bắn 1 người trong tầm vũ khí (tối đa 1 lá/lượt).<br/>
+              <strong class="text-amber-300">Missed! (12 lá):</strong> Né 1 đòn Bang! hoặc Gatling.<br/>
+              <strong class="text-amber-300">Beer (6 lá):</strong> Hồi 1 máu (tự kích hoạt cứu nguy khi về 0 máu). Vô hiệu khi chỉ còn 2 người sống!<br/>
+              <strong class="text-amber-300">Panic! (4 lá):</strong> Cướp 1 lá bài từ người ở khoảng cách 1.<br/>
+              <strong class="text-amber-300">Cat Balou (4 lá):</strong> Ép 1 người bất kỳ bỏ 1 lá bài.<br/>
+              <strong class="text-amber-300">Duel (3 lá):</strong> Thách đấu luân phiên đánh Bang! đến khi 1 bên hết bài và mất 1 máu.
+            </div>
+            <div class="bg-black/35 p-2.5 rounded-lg border border-amber-800/50">
+              <strong class="text-amber-300">Indians! (2 lá):</strong> Tất cả người khác phải đánh Bang! hoặc mất 1 máu.<br/>
+              <strong class="text-amber-300">Gatling (1 lá):</strong> Bắn tất cả người chơi khác (bỏ qua khoảng cách).<br/>
+              <strong class="text-amber-300">Stagecoach (2) / Wells Fargo (1):</strong> Rút thêm 2 hoặc 3 lá.<br/>
+              <strong class="text-amber-300">General Store (2):</strong> Lật bài bằng số người sống, mỗi người chọn 1 lá.<br/>
+              <strong class="text-amber-300">Saloon (1):</strong> Tất cả người sống hồi 1 máu.<br/>
+              <strong class="text-sky-300">Bài Xanh:</strong> Vũ khí (Volcanic tầm 1 bắn vô hạn, Schofield 2, Remington 3, Rev. Carabine 4, Winchester 5), Barrel (rút Cơ né đạn), Mustang (+1 thủ), Scope (-1 công), Jail (rút Cơ thoát tù), Dynamite (Bích 2-9 nổ 3 máu).
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- GAME OVER MODAL -->
+  <div id="gameover-modal" class="hidden fixed inset-0 bg-black/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="wood-panel max-w-2xl w-full rounded-2xl p-6 text-center border-2 border-amber-400 shadow-2xl">
+      <div id="gameover-icon" class="text-5xl mb-2">🏆</div>
+      <h2 id="gameover-title" class="font-western text-2xl sm:text-4xl text-amber-400 mb-2">Chiến Thắng!</h2>
+      <p id="gameover-subtitle" class="text-amber-100/90 text-sm sm:text-base mb-5">Chi tiết kết quả trận đấu...</p>
+
+      <div id="gameover-roles-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-left mb-6 max-h-60 overflow-y-auto">
+        <!-- Reveal all roles -->
+      </div>
+
+      <button onclick="leaveCurrentRoom()" class="px-8 py-3 rounded-xl font-western text-lg bg-gradient-to-b from-amber-400 to-amber-600 hover:from-amber-300 hover:to-amber-500 text-stone-950 border-2 border-amber-200 shadow-lg">
+        🔄 Quay Về Sảnh Chờ
+      </button>
+    </div>
+  </div>
+
+  <script type="module">
+    /*************************************************************************
+     * 0. MULTIPLAYER TRANSPORT LAYER (Firebase Firestore + BroadcastChannel Fallback)
+     *************************************************************************/
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, getDoc, updateDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const NetworkLayer = {
+      mode: 'broadcast', // 'firebase' | 'broadcast'
+      db: null,
+      auth: null,
+      appId: typeof __app_id !== 'undefined' ? __app_id : 'bang-western-online',
+      unsubRoom: null,
+      bc: null,
+
+      async init() {
+        try {
+          if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+            const firebaseConfig = JSON.parse(__firebase_config);
+            const app = initializeApp(firebaseConfig);
+            this.auth = getAuth(app);
+            this.db = getFirestore(app);
+            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+              await signInWithCustomToken(this.auth, __initial_auth_token);
+            } else {
+              await signInAnonymously(this.auth);
+            }
+            this.mode = 'firebase';
+            document.getElementById('network-mode-badge').innerText = '🔥 Firebase Realtime';
+            return;
+          }
+        } catch (err) {
+          console.warn('Firebase unavailable, using BroadcastChannel multi-tab sync:', err);
+        }
+
+        // Fallback: BroadcastChannel + sessionStorage/localStorage room store for instant multi-tab play
+        this.mode = 'broadcast';
+        this.bc = new BroadcastChannel('bang_western_multiplayer_bus');
+        this.bc.onmessage = (ev) => {
+          const msg = ev.data;
+          if (!msg || !msg.roomCode || msg.roomCode !== netSession.roomCode) return;
+          if (msg.type === 'ROOM_UPDATE') {
+            handleIncomingRoomSnapshot(msg.roomData);
+          } else if (msg.type === 'CLIENT_INTENT' && netSession.isHost) {
+            handleHostIntent(msg.intent);
+          } else if (msg.type === 'JOIN_REQUEST' && netSession.isHost) {
+            handleHostJoinRequest(msg.player);
+          } else if (msg.type === 'CHAT_MSG') {
+            appendChatMessage(msg.senderName, msg.text);
+          }
+        };
+        document.getElementById('network-mode-badge').innerText = '🔗 Đa Tab / Trực Tuyến';
+      },
+
+      getRoomDocRef(roomCode) {
+        return doc(this.db, 'artifacts', this.appId, 'public', 'data', 'bang_rooms', roomCode);
+      },
+
+      async saveRoom(roomCode, roomData) {
+        if (this.mode === 'firebase' && this.db) {
+          await setDoc(this.getRoomDocRef(roomCode), JSON.parse(JSON.stringify(roomData)));
+        } else {
+          // Store in window.name / sessionStorage mirror + broadcast to all tabs
+          try {
+            sessionStorage.setItem(`bang_room_cache_${roomCode}`, JSON.stringify(roomData));
+          } catch (e) {}
+          if (this.bc) {
+            this.bc.postMessage({ type: 'ROOM_UPDATE', roomCode, roomData });
+          }
+          handleIncomingRoomSnapshot(roomData);
+        }
+      },
+
+      async fetchRoomOnce(roomCode) {
+        if (this.mode === 'firebase' && this.db) {
+          const snap = await getDoc(this.getRoomDocRef(roomCode));
+          return snap.exists() ? snap.data() : null;
+        } else {
+          const cached = sessionStorage.getItem(`bang_room_cache_${roomCode}`);
+          if (cached) return JSON.parse(cached);
+          // Ask other open tabs if they host this room
+          return new Promise((resolve) => {
+            let resolved = false;
+            const tempBc = new BroadcastChannel('bang_western_multiplayer_bus');
+            tempBc.onmessage = (ev) => {
+              if (!resolved && ev.data && ev.data.type === 'ROOM_UPDATE' && ev.data.roomCode === roomCode) {
+                resolved = true;
+                tempBc.close();
+                resolve(ev.data.roomData);
+              }
+            };
+            tempBc.postMessage({ type: 'PING_ROOM', roomCode });
+            setTimeout(() => {
+              if (!resolved) {
+                resolved = true;
+                tempBc.close();
+                resolve(null);
+              }
+            }, 450);
+          });
+        }
+      },
+
+      subscribeRoom(roomCode) {
+        if (this.unsubRoom) {
+          this.unsubRoom();
+          this.unsubRoom = null;
+        }
+        if (this.mode === 'firebase' && this.db) {
+          this.unsubRoom = onSnapshot(
+            this.getRoomDocRef(roomCode),
+            (snap) => {
+              if (snap.exists()) {
+                handleIncomingRoomSnapshot(snap.data());
+              }
+            },
+            (err) => console.error('Room snapshot error:', err)
+          );
+        }
+      },
+
+      async sendIntentToHost(roomCode, intent) {
+        if (netSession.isHost) {
+          await handleHostIntent(intent);
+          return;
+        }
+        if (this.mode === 'firebase' && this.db) {
+          await updateDoc(this.getRoomDocRef(roomCode), {
+            latestIntent: { ...intent, ts: Date.now(), nonce: Math.random() }
+          });
+        } else if (this.bc) {
+          this.bc.postMessage({ type: 'CLIENT_INTENT', roomCode, intent });
+        }
+      },
+
+      async broadcastChat(roomCode, senderName, text) {
+        if (this.mode === 'firebase' && this.db) {
+          const room = await this.fetchRoomOnce(roomCode);
+          if (!room) return;
+          const chats = room.chats || [];
+          chats.push({ id: Date.now() + Math.random(), senderName, text });
+          if (chats.length > 30) chats.shift();
+          await updateDoc(this.getRoomDocRef(roomCode), { chats });
+        } else if (this.bc) {
+          this.bc.postMessage({ type: 'CHAT_MSG', roomCode, senderName, text });
+          appendChatMessage(senderName, text);
+        }
+      }
+    };
+
+    // Listen to PING_ROOM in BroadcastChannel mode so Host responds to joining tabs
+    const pingResponderBc = new BroadcastChannel('bang_western_multiplayer_bus');
+    pingResponderBc.onmessage = (ev) => {
+      if (ev.data && ev.data.type === 'PING_ROOM' && netSession.isHost && netSession.roomCode === ev.data.roomCode && currentRoomDoc) {
+        pingResponderBc.postMessage({ type: 'ROOM_UPDATE', roomCode: netSession.roomCode, roomData: currentRoomDoc });
+      }
+    };
+
+    // Persistent client identity in sessionStorage for seamless Reconnect on reload
+    function getOrCreateClientId() {
+      let cid = sessionStorage.getItem('bang_client_id');
+      if (!cid) {
+        cid = 'player_' + Math.random().toString(36).substring(2, 10);
+        sessionStorage.setItem('bang_client_id', cid);
+      }
+      return cid;
+    }
+
+    let netSession = {
+      clientId: getOrCreateClientId(),
+      playerName: sessionStorage.getItem('bang_player_name') || '',
+      roomCode: sessionStorage.getItem('bang_room_code') || '',
+      isHost: sessionStorage.getItem('bang_is_host') === 'true'
+    };
+
+    let currentRoomDoc = null;
+    let lastProcessedIntentNonce = null;
+    let lastRenderedChatCount = 0;
+
+    function persistSession() {
+      sessionStorage.setItem('bang_player_name', netSession.playerName);
+      sessionStorage.setItem('bang_room_code', netSession.roomCode);
+      sessionStorage.setItem('bang_is_host', String(netSession.isHost));
+    }
+
+    /*************************************************************************
+     * 1. SOUND ENGINE (Web Audio API - Synthesized Spaghetti Western FX)
+     *************************************************************************/
+    const SoundFX = {
+      enabled: true,
+      ctx: null,
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      },
+      playGunshot() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        // White noise burst for gunshot
+        const bufferSize = this.ctx.sampleRate * 0.25;
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (this.ctx.sampleRate * 0.04));
+        }
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buffer;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(1400, now);
+        filter.frequency.exponentialRampToValueAtTime(180, now + 0.25);
+
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.45, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ctx.destination);
+        noise.start(now);
+      },
+      playRicochet() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1800, now);
+        osc.frequency.exponentialRampToValueAtTime(420, now + 0.22);
+        gain.gain.setValueAtTime(0.25, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.22);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.22);
+      },
+      playHeal() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        [440, 554.37, 659.25].forEach((freq, idx) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.07);
+          gain.gain.setValueAtTime(0.18, now + idx * 0.07);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + idx * 0.07 + 0.22);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now + idx * 0.07);
+          osc.stop(now + idx * 0.07 + 0.22);
+        });
+      },
+      playExplosion() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const bufferSize = this.ctx.sampleRate * 0.65;
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (this.ctx.sampleRate * 0.16));
+        }
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buffer;
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(500, now);
+        filter.frequency.linearRampToValueAtTime(70, now + 0.65);
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.6, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.65);
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ctx.destination);
+        noise.start(now);
+      },
+      playCard() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(320, now);
+        osc.frequency.exponentialRampToValueAtTime(140, now + 0.06);
+        gain.gain.setValueAtTime(0.12, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.06);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.06);
+      }
+    };
+
+    window.toggleSound = function () {
+      SoundFX.enabled = !SoundFX.enabled;
+      document.getElementById('btn-sound').innerText = SoundFX.enabled ? '🔊 Âm thanh: Bật' : '🔇 Âm thanh: Tắt';
+    };
+
+    function showFloatingFX(targetElement, text, colorClass = 'text-amber-300') {
+      if (!targetElement) return;
+      const rect = targetElement.getBoundingClientRect();
+      const fx = document.createElement('div');
+      fx.className = `floating-fx text-lg sm:text-xl font-bold ${colorClass}`;
+      fx.style.left = `${rect.left + rect.width / 2}px`;
+      fx.style.top = `${rect.top + rect.height / 3}px`;
+      fx.innerText = text;
+      document.body.appendChild(fx);
+      setTimeout(() => fx.remove(), 1300);
+    }
+
+    /*************************************************************************
+     * 2. GAME CONSTANTS: 16 CHARACTERS & EXACT 80-CARD DECK
+     *************************************************************************/
+    const CHARACTERS = [
+      { id: 'bart_cassidy', name: 'Bart Cassidy', hp: 4, desc: 'Mỗi khi mất 1 điểm sinh mệnh, rút ngay 1 lá bài từ chồng bài.' },
+      { id: 'black_jack', name: 'Black Jack', hp: 4, desc: 'Giai đoạn rút bài, lật lá thứ 2; nếu là chất Đỏ (♥ hoặc ♦), rút thêm 1 lá nữa.' },
+      { id: 'calamity_janet', name: 'Calamity Janet', hp: 4, desc: 'Có thể dùng lá Bang! như Missed! và ngược lại.' },
+      { id: 'el_gringo', name: 'El Gringo', hp: 3, desc: 'Mỗi khi mất 1 máu do người chơi khác gây ra, rút ngẫu nhiên 1 lá từ tay kẻ đó.' },
+      { id: 'jesse_jones', name: 'Jesse Jones', hp: 4, desc: 'Giai đoạn rút bài, có thể chọn rút lá đầu tiên ngẫu nhiên từ tay người chơi khác.' },
+      { id: 'jourdonnais', name: 'Jourdonnais', hp: 4, desc: 'Luôn có hiệu ứng như đang trang bị sẵn 1 Barrel (rút Cơ để né đạn).' },
+      { id: 'kit_carlson', name: 'Kit Carlson', hp: 4, desc: 'Giai đoạn rút bài, xem 3 lá trên cùng chồng bài, chọn 2 lá và đặt lại 1 lá.' },
+      { id: 'lucky_duke', name: 'Lucky Duke', hp: 4, desc: 'Mỗi khi rút bài kiểm tra (Barrel, Jail, Dynamite), lật 2 lá và chọn 1 lá.' },
+      { id: 'paul_regret', name: 'Paul Regret', hp: 3, desc: 'Luôn có hiệu ứng như đang có Mustang (người khác thấy bạn ở khoảng cách +1).' },
+      { id: 'pedro_ramirez', name: 'Pedro Ramirez', hp: 4, desc: 'Giai đoạn rút bài, có thể chọn rút lá đầu tiên từ đỉnh chồng bài bỏ.' },
+      { id: 'rose_doolan', name: 'Rose Doolan', hp: 4, desc: 'Luôn có hiệu ứng như đang có Scope (bạn thấy người khác ở khoảng cách -1).' },
+      { id: 'sid_ketchum', name: 'Sid Ketchum', hp: 4, desc: 'Trong lượt của mình, có thể bỏ 2 lá bài trên tay để hồi phục 1 điểm sinh mệnh.' },
+      { id: 'slab_the_killer', name: 'Slab the Killer', hp: 4, desc: 'Đối thủ cần chơi 2 lá Missed! (hoặc 1 Barrel + 1 Missed!) để né Bang! của bạn.' },
+      { id: 'suzy_lafayette', name: 'Suzy Lafayette', hp: 4, desc: 'Ngay khi trên tay không còn lá bài nào, lập tức rút 1 lá từ chồng bài.' },
+      { id: 'vulture_sam', name: 'Vulture Sam', hp: 4, desc: 'Khi người chơi khác bị loại, lấy toàn bộ bài trên tay và trang bị của họ.' },
+      { id: 'willy_the_kid', name: 'Willy the Kid', hp: 4, desc: 'Có thể đánh không giới hạn số lượng lá Bang! trong lượt của mình.' }
+    ];
+
+    const ROLE_DISTRIBUTIONS = {
+      4: ['Sheriff', 'Outlaw', 'Outlaw', 'Renegade'],
+      5: ['Sheriff', 'Outlaw', 'Outlaw', 'Deputy', 'Renegade'],
+      6: ['Sheriff', 'Outlaw', 'Outlaw', 'Outlaw', 'Deputy', 'Renegade'],
+      7: ['Sheriff', 'Outlaw', 'Outlaw', 'Outlaw', 'Deputy', 'Deputy', 'Renegade']
+    };
+
+    const ROLE_LABELS = {
+      Sheriff: { vi: 'Cảnh Sát Trưởng', badge: 'bg-amber-500 text-stone-950', icon: '⭐' },
+      Deputy: { vi: 'Phó Cảnh Sát', badge: 'bg-sky-500 text-stone-950', icon: '🛡️' },
+      Outlaw: { vi: 'Kẻ Ngoài Vòng PL', badge: 'bg-red-600 text-white', icon: '💀' },
+      Renegade: { vi: 'Kẻ Phản Bội', badge: 'bg-purple-600 text-white', icon: '🎭' }
+    };
+
+    const BOT_NAMES = [
+      'Jesse James', 'Billy Kid', 'Doc Holliday', 'Wyatt Earp', 'Butch Cassidy', 'Sundance'
+    ];
+
+    // Build exact 80-card deck with authentic suits & ranks
+    function createFull80Deck() {
+      const specs = [
+        // 25 Bang!
+        { name: 'Bang!', type: 'brown', subType: 'action', icon: '💥', desc: 'Tấn công 1 mục tiêu trong tầm bắn.', cards: [
+          ['♠','A'], ['♦','A'], ['♦','2'], ['♦','3'], ['♦','4'], ['♦','5'], ['♦','6'], ['♦','7'], ['♦','8'], ['♦','9'], ['♦','10'], ['♦','J'], ['♦','Q'], ['♦','K'],
+          ['♣','2'], ['♣','3'], ['♣','4'], ['♣','5'], ['♣','6'], ['♣','7'], ['♣','8'], ['♣','9'], ['♥','Q'], ['♥','K'], ['♥','A']
+        ]},
+        // 12 Missed!
+        { name: 'Missed!', type: 'brown', subType: 'action', icon: '💨', desc: 'Né tránh một đòn tấn công Bang! hoặc Gatling.', cards: [
+          ['♣','10'], ['♣','J'], ['♣','Q'], ['♣','K'], ['♣','A'], ['♠','2'], ['♠','3'], ['♠','4'], ['♠','5'], ['♠','6'], ['♠','7'], ['♠','8']
+        ]},
+        // 6 Beer
+        { name: 'Beer', type: 'brown', subType: 'action', icon: '🍺', desc: 'Hồi 1 máu (Vô hiệu khi chỉ còn 2 người sống).', cards: [
+          ['♥','6'], ['♥','7'], ['♥','8'], ['♥','9'], ['♥','10'], ['♥','J']
+        ]},
+        // 4 Panic!
+        { name: 'Panic!', type: 'brown', subType: 'action', icon: '🤏', desc: 'Lấy 1 lá bài từ người chơi ở khoảng cách 1.', cards: [
+          ['♥','J'], ['♥','Q'], ['♥','A'], ['♦','8']
+        ]},
+        // 4 Cat Balou
+        { name: 'Cat Balou', type: 'brown', subType: 'action', icon: '💣', desc: 'Buộc 1 người chơi bất kỳ bỏ 1 lá bài.', cards: [
+          ['♥','K'], ['♦','9'], ['♦','10'], ['♦','J']
+        ]},
+        // 3 Duel
+        { name: 'Duel', type: 'brown', subType: 'action', icon: '⚔️', desc: 'Thách đấu luân phiên đánh Bang! với 1 mục tiêu.', cards: [
+          ['♦','Q'], ['♠','J'], ['♣','8']
+        ]},
+        // 2 Indians!
+        { name: 'Indians!', type: 'brown', subType: 'action', icon: '🏹', desc: 'Tất cả người chơi khác phải đánh Bang! hoặc mất 1 máu.', cards: [
+          ['♦','K'], ['♦','A']
+        ]},
+        // 2 General Store
+        { name: 'General Store', type: 'brown', subType: 'action', icon: '🏪', desc: 'Mở số bài bằng số người sống, lần lượt mỗi người chọn 1 lá.', cards: [
+          ['♣','9'], ['♠','Q']
+        ]},
+        // 2 Stagecoach
+        { name: 'Stagecoach', type: 'brown', subType: 'action', icon: '🐎', desc: 'Rút thêm 2 lá bài từ chồng bài rút.', cards: [
+          ['♠','9'], ['♠','9']
+        ]},
+        // 1 Gatling
+        { name: 'Gatling', type: 'brown', subType: 'action', icon: '🔥', desc: 'Bắn tất cả người chơi khác (không tính khoảng cách).', cards: [
+          ['♥','10']
+        ]},
+        // 1 Saloon
+        { name: 'Saloon', type: 'brown', subType: 'action', icon: '🍻', desc: 'Tất cả người chơi còn sống hồi 1 điểm sinh mệnh.', cards: [
+          ['♥','5']
+        ]},
+        // 1 Wells Fargo
+        { name: 'Wells Fargo', type: 'brown', subType: 'action', icon: '💰', desc: 'Rút thêm 3 lá bài từ chồng bài rút.', cards: [
+          ['♥','3']
+        ]},
+        // Blue Weapons (8 cards)
+        { name: 'Volcanic', type: 'blue', subType: 'weapon', range: 1, icon: '🔫', desc: 'Vũ khí tầm 1: Đánh không giới hạn Bang! mỗi lượt.', cards: [
+          ['♠','10'], ['♣','10']
+        ]},
+        { name: 'Schofield', type: 'blue', subType: 'weapon', range: 2, icon: '🔫', desc: 'Vũ khí tầm 2.', cards: [
+          ['♣','J'], ['♣','Q'], ['♠','K']
+        ]},
+        { name: 'Remington', type: 'blue', subType: 'weapon', range: 3, icon: '🔫', desc: 'Vũ khí tầm 3.', cards: [
+          ['♣','K']
+        ]},
+        { name: 'Rev. Carabine', type: 'blue', subType: 'weapon', range: 4, icon: '🔫', desc: 'Vũ khí tầm 4.', cards: [
+          ['♣','A']
+        ]},
+        { name: 'Winchester', type: 'blue', subType: 'weapon', range: 5, icon: '🔫', desc: 'Vũ khí tầm 5.', cards: [
+          ['♠','8']
+        ]},
+        // Blue Equipment (9 cards)
+        { name: 'Barrel', type: 'blue', subType: 'equipment', icon: '🛢️', desc: 'Khi bị bắn, rút kiểm tra: nếu là Cơ (♥) thì né được.', cards: [
+          ['♠','Q'], ['♠','K']
+        ]},
+        { name: 'Mustang', type: 'blue', subType: 'equipment', icon: '🐴', desc: 'Người khác thấy bạn ở khoảng cách xa hơn +1.', cards: [
+          ['♥','8'], ['♥','9']
+        ]},
+        { name: 'Scope', type: 'blue', subType: 'equipment', icon: '🔭', desc: 'Bạn thấy người khác ở khoảng cách gần hơn -1.', cards: [
+          ['♠','A']
+        ]},
+        { name: 'Jail', type: 'blue', subType: 'jail', icon: '⛓️', desc: 'Đặt lên người khác (trừ Sheriff). Đầu lượt rút Cơ (♥) mới thoát.', cards: [
+          ['♠','10'], ['♠','J'], ['♥','4']
+        ]},
+        { name: 'Dynamite', type: 'blue', subType: 'dynamite', icon: '🧨', desc: 'Đầu lượt rút bài: Bích (♠) 2-9 nổ mất 3 máu, ngược lại chuyển tiếp.', cards: [
+          ['♥','2']
+        ]}
+      ];
+
+      let idCounter = 1;
+      const deck = [];
+      for (const spec of specs) {
+        for (const [suit, rank] of spec.cards) {
+          deck.push({
+            id: idCounter++,
+            name: spec.name,
+            type: spec.type,
+            subType: spec.subType,
+            range: spec.range || 0,
+            icon: spec.icon,
+            desc: spec.desc,
+            suit,
+            rank
+          });
+        }
+      }
+      return deck;
+    }
+
+    /*************************************************************************
+     * 3. GLOBAL GAME STATE & REACTION WINDOW TIMER
+     *************************************************************************/
+    let setupConfig = {
+      characterId: 'random'
+    };
+
+    let gameState = null;
+    let aiSpeedMultiplier = 1;
+    let activePromptResolver = null;
+    let activePromptTimerInterval = null;
+    let reactionBannerInterval = null;
+
+    window.toggleSpeed = function () {
+      aiSpeedMultiplier = aiSpeedMultiplier === 1 ? 2 : 1;
+      document.getElementById('speed-label').innerText = `${aiSpeedMultiplier}x`;
+    };
+
+    function sleep(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms / aiSpeedMultiplier));
+    }
+
+    function shuffle(arr) {
+      const a = [...arr];
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    function generateRoomCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = '';
+      for (let i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
+      return code;
+    }
+
+    /*************************************************************************
+     * 4. MULTIPLAYER LOBBY & ROOM MANAGEMENT
+     *************************************************************************/
+    function initSetupUI() {
+      const select = document.getElementById('character-select');
+      CHARACTERS.forEach(c => {
+        const opt = document.createElement('option');
+        opt.value = c.id;
+        opt.textContent = `${c.name} (${c.hp} Máu)`;
+        select.appendChild(opt);
+      });
+
+      const nameInput = document.getElementById('player-name-input');
+      if (netSession.playerName) {
+        nameInput.value = netSession.playerName;
+      } else {
+        nameInput.value = `CaoBồi_${Math.floor(100 + Math.random() * 899)}`;
+      }
+    }
+
+    window.updateCharacterPreview = function () {
+      const val = document.getElementById('character-select').value;
+      setupConfig.characterId = val;
+      const box = document.getElementById('character-preview-box');
+      if (val === 'random') {
+        box.innerText = 'Hệ thống sẽ chọn ngẫu nhiên một tay súng cao bồi với kỹ năng đặc biệt.';
+      } else {
+        const char = CHARACTERS.find(c => c.id === val);
+        box.innerHTML = `<strong class="text-amber-300">${char.name} (${char.hp} Máu):</strong> ${char.desc}`;
+      }
+    };
+
+    function showLobbyError(msg) {
+      const el = document.getElementById('lobby-error-msg');
+      el.innerText = msg;
+      el.classList.remove('hidden');
+      setTimeout(() => el.classList.add('hidden'), 4000);
+    }
+
+    window.createOnlineRoom = async function () {
+      SoundFX.init();
+      SoundFX.playCard();
+      const rawName = document.getElementById('player-name-input').value.trim();
+      netSession.playerName = rawName || 'Chủ Phòng';
+      netSession.roomCode = generateRoomCode();
+      netSession.isHost = true;
+      persistSession();
+
+      const roomData = {
+        roomCode: netSession.roomCode,
+        hostId: netSession.clientId,
+        status: 'LOBBY', // 'LOBBY' | 'PLAYING'
+        hostPreferredChar: setupConfig.characterId,
+        members: [
+          {
+            clientId: netSession.clientId,
+            name: netSession.playerName,
+            isBot: false,
+            isHost: true
+          }
+        ],
+        publicState: null,
+        privateHands: {},
+        pendingPrompt: null,
+        logs: [],
+        chats: []
+      };
+
+      currentRoomDoc = roomData;
+      NetworkLayer.subscribeRoom(netSession.roomCode);
+      await NetworkLayer.saveRoom(netSession.roomCode, roomData);
+      enterWaitingRoomUI(roomData);
+    };
+
+    window.quickSoloWithBots = async function () {
+      await window.createOnlineRoom();
+      // Add 4 AI Bots automatically and start
+      for (let i = 0; i < 4; i++) {
+        await window.hostAddBot();
+      }
+      await window.hostStartMatch();
+    };
+
+    window.joinOnlineRoom = async function () {
+      SoundFX.init();
+      const rawName = document.getElementById('player-name-input').value.trim();
+      const code = document.getElementById('join-room-code-input').value.trim().toUpperCase();
+      if (code.length !== 4) {
+        showLobbyError('Vui lòng nhập đúng mã phòng gồm 4 ký tự!');
+        return;
+      }
+
+      netSession.playerName = rawName || `TaySúng_${Math.floor(10 + Math.random() * 89)}`;
+      const roomData = await NetworkLayer.fetchRoomOnce(code);
+      if (!roomData) {
+        showLobbyError(`Không tìm thấy phòng "${code}". Hãy kiểm tra lại mã mời!`);
+        return;
+      }
+
+      const existingMember = roomData.members.find(m => m.clientId === netSession.clientId);
+      if (!existingMember) {
+        if (roomData.status !== 'LOBBY') {
+          showLobbyError('Trận đấu trong phòng này đã bắt đầu!');
+          return;
+        }
+        if (roomData.members.length >= 7) {
+          showLobbyError('Phòng đã đủ tối đa 7 người chơi!');
+          return;
+        }
+      }
+
+      netSession.roomCode = code;
+      netSession.isHost = roomData.hostId === netSession.clientId;
+      persistSession();
+
+      NetworkLayer.subscribeRoom(code);
+
+      if (!existingMember) {
+        const newMember = {
+          clientId: netSession.clientId,
+          name: netSession.playerName,
+          isBot: false,
+          isHost: false
+        };
+        if (NetworkLayer.mode === 'firebase') {
+          roomData.members.push(newMember);
+          await NetworkLayer.saveRoom(code, roomData);
+        } else if (NetworkLayer.bc) {
+          NetworkLayer.bc.postMessage({ type: 'JOIN_REQUEST', roomCode: code, player: newMember });
+        }
+      } else {
+        handleIncomingRoomSnapshot(roomData);
+      }
+    };
+
+    async function handleHostJoinRequest(newMember) {
+      if (!netSession.isHost || !currentRoomDoc || currentRoomDoc.status !== 'LOBBY') return;
+      if (currentRoomDoc.members.length >= 7) return;
+      if (currentRoomDoc.members.some(m => m.clientId === newMember.clientId)) return;
+      currentRoomDoc.members.push(newMember);
+      await NetworkLayer.saveRoom(netSession.roomCode, currentRoomDoc);
+    }
+
+    window.copyRoomCode = function () {
+      const code = netSession.roomCode;
+      const tempInput = document.createElement('input');
+      tempInput.value = code;
+      document.body.appendChild(tempInput);
+      tempInput.select();
+      document.execCommand('copy');
+      document.body.removeChild(tempInput);
+
+      const btn = document.getElementById('btn-copy-code');
+      btn.innerText = '✅ Đã sao chép!';
+      setTimeout(() => { btn.innerText = '📋 Sao chép mã'; }, 1800);
+    };
+
+    window.hostAddBot = async function () {
+      if (!netSession.isHost || !currentRoomDoc || currentRoomDoc.status !== 'LOBBY') return;
+      if (currentRoomDoc.members.length >= 7) return;
+
+      const usedNames = currentRoomDoc.members.map(m => m.name);
+      const availableName = BOT_NAMES.find(n => !usedNames.includes(n)) || `Bot_${currentRoomDoc.members.length + 1}`;
+      currentRoomDoc.members.push({
+        clientId: 'bot_' + Math.random().toString(36).substring(2, 8),
+        name: availableName,
+        isBot: true,
+        isHost: false
+      });
+      SoundFX.playCard();
+      await NetworkLayer.saveRoom(netSession.roomCode, currentRoomDoc);
+    };
+
+    window.hostRemoveBot = async function () {
+      if (!netSession.isHost || !currentRoomDoc || currentRoomDoc.status !== 'LOBBY') return;
+      const botIdx = [...currentRoomDoc.members].reverse().findIndex(m => m.isBot);
+      if (botIdx === -1) return;
+      const realIdx = currentRoomDoc.members.length - 1 - botIdx;
+      currentRoomDoc.members.splice(realIdx, 1);
+      SoundFX.playCard();
+      await NetworkLayer.saveRoom(netSession.roomCode, currentRoomDoc);
+    };
+
+    window.leaveCurrentRoom = function () {
+      if (NetworkLayer.unsubRoom) {
+        NetworkLayer.unsubRoom();
+        NetworkLayer.unsubRoom = null;
+      }
+      clearAllTimers();
+      netSession.roomCode = '';
+      netSession.isHost = false;
+      currentRoomDoc = null;
+      gameState = null;
+      persistSession();
+
+      document.getElementById('gameover-modal').classList.add('hidden');
+      document.getElementById('decision-modal').classList.add('hidden');
+      document.getElementById('game-arena').classList.add('hidden');
+      document.getElementById('btn-leave-room').classList.add('hidden');
+      document.getElementById('header-room-badge').classList.add('hidden');
+
+      document.getElementById('setup-screen').classList.remove('hidden');
+      document.getElementById('lobby-entry-panel').classList.remove('hidden');
+      document.getElementById('waiting-room-panel').classList.add('hidden');
+    };
+
+    function enterWaitingRoomUI(roomData) {
+      document.getElementById('setup-screen').classList.remove('hidden');
+      document.getElementById('lobby-entry-panel').classList.add('hidden');
+      document.getElementById('waiting-room-panel').classList.remove('hidden');
+      document.getElementById('game-arena').classList.add('hidden');
+
+      document.getElementById('header-room-badge').classList.remove('hidden');
+      document.getElementById('header-room-code').innerText = roomData.roomCode;
+      document.getElementById('btn-leave-room').classList.remove('hidden');
+      document.getElementById('lobby-room-code-display').innerText = roomData.roomCode;
+
+      const isHost = roomData.hostId === netSession.clientId;
+      document.getElementById('host-bot-controls').classList.toggle('hidden', !isHost);
+      document.getElementById('btn-start-match').classList.toggle('hidden', !isHost);
+      document.getElementById('waiting-host-hint').classList.toggle('hidden', isHost);
+
+      const count = roomData.members.length;
+      document.getElementById('lobby-player-count').innerText = count;
+
+      const btnStart = document.getElementById('btn-start-match');
+      btnStart.disabled = count < 4 || count > 7;
+
+      const roleSummaryEl = document.getElementById('lobby-role-summary');
+      if (count < 4) {
+        roleSummaryEl.innerText = `Cần thêm ${4 - count} người nữa (hoặc bấm + Thêm AI Bot)`;
+      } else {
+        const dist = ROLE_DISTRIBUTIONS[count];
+        const c = dist.reduce((acc, r) => { acc[r] = (acc[r] || 0) + 1; return acc; }, {});
+        roleSummaryEl.innerText = `⭐1 Sheriff • 💀${c.Outlaw} Outlaw • ${c.Deputy ? `🛡️${c.Deputy} Deputy • ` : ''}🎭1 Renegade`;
+      }
+
+      const grid = document.getElementById('lobby-players-grid');
+      grid.innerHTML = '';
+      for (let i = 0; i < 7; i++) {
+        const m = roomData.members[i];
+        if (m) {
+          const isMe = m.clientId === netSession.clientId;
+          grid.innerHTML += `
+            <div class="bg-stone-900/90 border ${isMe ? 'border-amber-400' : 'border-amber-800/60'} rounded-xl p-3 flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span class="text-xl">${m.isBot ? '🤖' : '🤠'}</span>
+                <div>
+                  <div class="font-bold text-sm text-amber-100">${m.name} ${isMe ? '(Bạn)' : ''}</div>
+                  <div class="text-[10px] text-amber-300/70">${m.isHost ? '👑 Chủ phòng' : (m.isBot ? 'AI Bot thông minh' : 'Người chơi trực tuyến')}</div>
+                </div>
+              </div>
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow"></span>
+            </div>
+          `;
+        } else {
+          grid.innerHTML += `
+            <div class="bg-black/25 border border-dashed border-stone-700 rounded-xl p-3 flex items-center justify-center text-xs text-stone-500">
+              Ghế trống #${i + 1}
+            </div>
+          `;
+        }
+      }
+    }
+
+    window.openRulesModal = function () {
+      document.getElementById('rules-modal').classList.remove('hidden');
+    };
+    window.closeRulesModal = function () {
+      document.getElementById('rules-modal').classList.add('hidden');
+    };
+
+    /*************************************************************************
+     * 5. START MATCH & STATE SYNCHRONIZATION (PUBLIC VS PRIVATE FILTERING)
+     *************************************************************************/
+    window.hostStartMatch = async function () {
+      if (!netSession.isHost || !currentRoomDoc) return;
+      const members = currentRoomDoc.members;
+      const N = members.length;
+      if (N < 4 || N > 7) return;
+
+      SoundFX.init();
+      SoundFX.playCard();
+
+      const roles = shuffle(ROLE_DISTRIBUTIONS[N]);
+      let availableChars = shuffle([...CHARACTERS]);
+
+      let hostChar = null;
+      if (currentRoomDoc.hostPreferredChar && currentRoomDoc.hostPreferredChar !== 'random') {
+        hostChar = availableChars.find(c => c.id === currentRoomDoc.hostPreferredChar);
+        availableChars = availableChars.filter(c => c.id !== currentRoomDoc.hostPreferredChar);
+      }
+
+      const deck = shuffle(createFull80Deck());
+      const players = [];
+
+      for (let i = 0; i < N; i++) {
+        const m = members[i];
+        const role = roles[i];
+        const char = (m.clientId === currentRoomDoc.hostId && hostChar) ? hostChar : availableChars.pop();
+        const maxHp = char.hp + (role === 'Sheriff' ? 1 : 0);
+
+        players.push({
+          id: i,
+          clientId: m.clientId,
+          name: m.name,
+          isBot: m.isBot,
+          role,
+          character: char,
+          hp: maxHp,
+          maxHp,
+          alive: true,
+          hand: [],
+          weapon: null,
+          inPlay: [],
+          suspectedHostility: {}
+        });
+      }
+
+      const sheriffIdx = players.findIndex(p => p.role === 'Sheriff');
+
+      gameState = {
+        players,
+        drawPile: deck,
+        discardPile: [],
+        turnIndex: sheriffIdx,
+        phase: 'START',
+        bangsPlayedThisTurn: 0,
+        targetingCard: null,
+        selectedDiscardIds: [],
+        gameOver: false,
+        winningSide: null,
+        winTitle: '',
+        winSubtitle: '',
+        logs: []
+      };
+
+      for (const p of players) {
+        drawCardsFromDeck(p, p.hp, true);
+      }
+
+      addLog(`🎲 Trận đấu ${N} người bắt đầu! <strong>${players[sheriffIdx].name}</strong> (${players[sheriffIdx].character.name}) là Cảnh Sát Trưởng!`, 'text-amber-300');
+
+      currentRoomDoc.status = 'PLAYING';
+      await syncHostGameStateToRoom(null);
+      beginTurn(sheriffIdx);
+    };
+
+    // Host builds filtered Public State + isolated Private Hands so clients never leak secret roles/cards
+    async function syncHostGameStateToRoom(pendingPrompt = null) {
+      if (!netSession.isHost || !currentRoomDoc || !gameState) return;
+
+      const publicPlayers = gameState.players.map(p => ({
+        id: p.id,
+        clientId: p.clientId,
+        name: p.name,
+        isBot: p.isBot,
+        // Role is ONLY public if Sheriff, eliminated, or gameOver
+        publicRole: (p.role === 'Sheriff' || !p.alive || gameState.gameOver) ? p.role : null,
+        character: p.character,
+        hp: p.hp,
+        maxHp: p.maxHp,
+        alive: p.alive,
+        handCount: p.hand.length,
+        weapon: p.weapon,
+        inPlay: p.inPlay
+      }));
+
+      const privateHands = {};
+      for (const p of gameState.players) {
+        privateHands[p.clientId] = {
+          role: p.role,
+          hand: p.hand
+        };
+      }
+
+      currentRoomDoc.publicState = {
+        players: publicPlayers,
+        drawPileCount: gameState.drawPile.length,
+        discardPileCount: gameState.discardPile.length,
+        topDiscard: gameState.discardPile.length > 0 ? gameState.discardPile[gameState.discardPile.length - 1] : null,
+        turnIndex: gameState.turnIndex,
+        phase: gameState.phase,
+        bangsPlayedThisTurn: gameState.bangsPlayedThisTurn,
+        gameOver: gameState.gameOver,
+        winningSide: gameState.winningSide,
+        winTitle: gameState.winTitle,
+        winSubtitle: gameState.winSubtitle
+      };
+      currentRoomDoc.privateHands = privateHands;
+      currentRoomDoc.pendingPrompt = pendingPrompt;
+      currentRoomDoc.logs = gameState.logs.slice(-45);
+
+      await NetworkLayer.saveRoom(netSession.roomCode, currentRoomDoc);
+    }
+
+    // Handle incoming snapshot on both Host and Remote Clients
+    function handleIncomingRoomSnapshot(roomData) {
+      currentRoomDoc = roomData;
+
+      // Update Chat messages if new
+      if (roomData.chats && roomData.chats.length > lastRenderedChatCount) {
+        const newChats = roomData.chats.slice(lastRenderedChatCount);
+        for (const c of newChats) {
+          appendChatMessage(c.senderName, c.text);
+        }
+        lastRenderedChatCount = roomData.chats.length;
+      }
+
+      // Host processes remote client actions via Firebase latestIntent
+      if (netSession.isHost && roomData.latestIntent && roomData.latestIntent.nonce !== lastProcessedIntentNonce) {
+        lastProcessedIntentNonce = roomData.latestIntent.nonce;
+        handleHostIntent(roomData.latestIntent);
+      }
+
+      if (roomData.status === 'LOBBY') {
+        enterWaitingRoomUI(roomData);
+        return;
+      }
+
+      if (roomData.status === 'PLAYING' && roomData.publicState) {
+        document.getElementById('setup-screen').classList.add('hidden');
+        document.getElementById('game-arena').classList.remove('hidden');
+        document.getElementById('header-room-badge').classList.remove('hidden');
+        document.getElementById('header-room-code').innerText = roomData.roomCode;
+        document.getElementById('btn-leave-room').classList.remove('hidden');
+
+        // Reconstruct local view of gameState for non-host clients
+        if (!netSession.isHost) {
+          const pub = roomData.publicState;
+          const mySecret = roomData.privateHands[netSession.clientId] || { role: 'Outlaw', hand: [] };
+          const prevTargeting = gameState ? gameState.targetingCard : null;
+          const prevDiscardIds = gameState ? gameState.selectedDiscardIds : [];
+
+          gameState = {
+            players: pub.players.map(p => ({
+              ...p,
+              role: p.clientId === netSession.clientId ? mySecret.role : (p.publicRole || 'Secret'),
+              hand: p.clientId === netSession.clientId ? mySecret.hand : new Array(p.handCount).fill(null)
+            })),
+            drawPile: new Array(pub.drawPileCount).fill(null),
+            discardPile: pub.topDiscard ? [pub.topDiscard] : [],
+            discardPileCountOverride: pub.discardPileCount,
+            turnIndex: pub.turnIndex,
+            phase: pub.phase,
+            bangsPlayedThisTurn: pub.bangsPlayedThisTurn,
+            targetingCard: prevTargeting,
+            selectedDiscardIds: prevDiscardIds,
+            gameOver: pub.gameOver,
+            winningSide: pub.winningSide,
+            winTitle: pub.winTitle,
+            winSubtitle: pub.winSubtitle,
+            logs: roomData.logs || []
+          };
+        }
+
+        renderLogsFromState(roomData.logs || []);
+        updateReactionCountdownBanner(roomData.pendingPrompt);
+        renderAll();
+
+        // Check if there is an active Reaction Prompt targeting THIS client
+        handleClientPendingPrompt(roomData.pendingPrompt);
+
+        if (gameState.gameOver) {
+          triggerGameOverModal(gameState.winningSide, gameState.winTitle, gameState.winSubtitle);
+        }
+      }
+    }
+
+    /*************************************************************************
+     * 6. QUICK CHAT & LOG RENDERING
+     *************************************************************************/
+    window.sendQuickChat = async function (text) {
+      if (!netSession.roomCode) return;
+      SoundFX.playCard();
+      await NetworkLayer.broadcastChat(netSession.roomCode, netSession.playerName, text);
+    };
+
+    function appendChatMessage(senderName, text) {
+      const box = document.getElementById('chat-messages-list');
+      if (!box) return;
+      const line = document.createElement('div');
+      line.className = 'bg-amber-950/60 px-2 py-1 rounded border border-amber-800/40 text-amber-100';
+      line.innerHTML = `<strong class="text-amber-400">${senderName}:</strong> ${text}`;
+      box.appendChild(line);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function addLog(htmlMsg, colorClass = 'text-amber-100/90') {
+      if (!gameState) return;
+      gameState.logs.push({ htmlMsg, colorClass });
+      renderLogsFromState(gameState.logs);
+    }
+
+    function renderLogsFromState(logs) {
+      const logEl = document.getElementById('action-log');
+      if (!logEl) return;
+      logEl.innerHTML = logs.map(entry =>
+        `<div class="${entry.colorClass} border-b border-white/5 pb-0.5">${entry.htmlMsg}</div>`
+      ).join('');
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    /*************************************************************************
+     * 7. REMOTE CLIENT INTENTS & 20-SECOND REACTION WINDOW
+     *************************************************************************/
+    async function handleHostIntent(intent) {
+      if (!netSession.isHost || !gameState || gameState.gameOver) return;
+      const senderPlayer = gameState.players.find(p => p.clientId === intent.clientId);
+      if (!senderPlayer) return;
+
+      if (intent.type === 'PLAY_CARD') {
+        if (gameState.turnIndex !== senderPlayer.id || gameState.phase !== 'ACTION') return;
+        const card = senderPlayer.hand.find(c => c.id === intent.cardId);
+        if (!card || !isCardPlayableInActionPhase(senderPlayer, card)) return;
+        const target = intent.targetId !== null && intent.targetId !== undefined ? gameState.players[intent.targetId] : null;
+        await playCard(senderPlayer, card, target);
+      } else if (intent.type === 'SID_KETCHUM') {
+        if (gameState.turnIndex !== senderPlayer.id || gameState.phase !== 'ACTION') return;
+        if (senderPlayer.character.id !== 'sid_ketchum' || senderPlayer.hp >= senderPlayer.maxHp) return;
+        const c1 = senderPlayer.hand.find(c => c.id === intent.cardId1);
+        const c2 = senderPlayer.hand.find(c => c.id === intent.cardId2);
+        if (!c1 || !c2 || c1.id === c2.id) return;
+        senderPlayer.hand = senderPlayer.hand.filter(c => c.id !== c1.id && c.id !== c2.id);
+        discardCard(c1);
+        discardCard(c2);
+        senderPlayer.hp = Math.min(senderPlayer.maxHp, senderPlayer.hp + 1);
+        SoundFX.playHeal();
+        addLog(`🩺 <strong>${senderPlayer.name}</strong> (Sid Ketchum) bỏ 2 lá hồi 1 điểm sinh mệnh!`, 'text-emerald-300');
+        checkSuzyLafayette(senderPlayer);
+        await syncHostGameStateToRoom(null);
+      } else if (intent.type === 'END_TURN') {
+        if (gameState.turnIndex !== senderPlayer.id || gameState.phase !== 'ACTION') return;
+        if (intent.discardIds && intent.discardIds.length > 0) {
+          for (const did of intent.discardIds) {
+            const idx = senderPlayer.hand.findIndex(c => c.id === did);
+            if (idx !== -1) discardCard(senderPlayer.hand.splice(idx, 1)[0]);
+          }
+          addLog(`🗑️ <strong>${senderPlayer.name}</strong> bỏ bớt ${intent.discardIds.length} lá bài thừa cuối lượt.`);
+          checkSuzyLafayette(senderPlayer);
+        }
+        if (senderPlayer.hand.length <= senderPlayer.hp) {
+          advanceToNextTurn();
+        }
+      } else if (intent.type === 'PROMPT_RESPONSE') {
+        if (activePromptResolver && currentRoomDoc && currentRoomDoc.pendingPrompt && currentRoomDoc.pendingPrompt.id === intent.promptId) {
+          const resolveFn = activePromptResolver;
+          activePromptResolver = null;
+          clearAllTimers();
+          await syncHostGameStateToRoom(null);
+          resolveFn(intent.responseValue);
+        }
+      }
+    }
+
+    function clearAllTimers() {
+      if (activePromptTimerInterval) {
+        clearInterval(activePromptTimerInterval);
+        activePromptTimerInterval = null;
+      }
+      if (reactionBannerInterval) {
+        clearInterval(reactionBannerInterval);
+        reactionBannerInterval = null;
+      }
+    }
+
+    function updateReactionCountdownBanner(pendingPrompt) {
+      const box = document.getElementById('reaction-timer-box');
+      if (!box) return;
+      if (reactionBannerInterval) {
+        clearInterval(reactionBannerInterval);
+        reactionBannerInterval = null;
+      }
+
+      if (!pendingPrompt) {
+        box.classList.add('hidden');
+        return;
+      }
+
+      box.classList.remove('hidden');
+      document.getElementById('reaction-timer-label').innerText = `⏳ Đang chờ ${pendingPrompt.targetName} phản hồi...`;
+
+      const tick = () => {
+        const remainMs = Math.max(0, pendingPrompt.expiresAt - Date.now());
+        const sec = Math.ceil(remainMs / 1000);
+        const pct = Math.min(100, (remainMs / 20000) * 100);
+        document.getElementById('reaction-timer-sec').innerText = `${sec}s`;
+        document.getElementById('reaction-timer-fill').style.width = `${pct}%`;
+      };
+      tick();
+      reactionBannerInterval = setInterval(tick, 200);
+    }
+
+    let shownPromptIdOnClient = null;
+    function handleClientPendingPrompt(pendingPrompt) {
+      const modal = document.getElementById('decision-modal');
+      if (!pendingPrompt || pendingPrompt.targetClientId !== netSession.clientId) {
+        if (shownPromptIdOnClient !== null) {
+          shownPromptIdOnClient = null;
+          modal.classList.add('hidden');
+        }
+        return;
+      }
+
+      if (shownPromptIdOnClient === pendingPrompt.id) return;
+      shownPromptIdOnClient = pendingPrompt.id;
+
+      const submitRemoteChoice = async (val) => {
+        shownPromptIdOnClient = null;
+        modal.classList.add('hidden');
+        await NetworkLayer.sendIntentToHost(netSession.roomCode, {
+          type: 'PROMPT_RESPONSE',
+          clientId: netSession.clientId,
+          promptId: pendingPrompt.id,
+          responseValue: val
+        });
+      };
+
+      if (pendingPrompt.kind === 'CARD_CHOICE') {
+        openModalWithCountdown(
+          pendingPrompt.title,
+          pendingPrompt.descHtml,
+          pendingPrompt.cards,
+          pendingPrompt.cancelLabel,
+          pendingPrompt.expiresAt,
+          (chosenCard) => submitRemoteChoice(chosenCard ? chosenCard.id : null)
+        );
+      } else if (pendingPrompt.kind === 'OPTION_CHOICE') {
+        openOptionModalWithCountdown(
+          pendingPrompt.title,
+          pendingPrompt.descHtml,
+          pendingPrompt.options,
+          pendingPrompt.expiresAt,
+          (chosenOptId) => submitRemoteChoice(chosenOptId)
+        );
+      }
+    }
+
+    // Host awaits a human player's decision (either Host himself or a Remote Player) with 20s timeout
+    function requestPlayerCardChoice(targetPlayer, title, descHtml, cards, cancelLabel = null, defaultFallbackCard = null) {
+      return new Promise(async (resolve) => {
+        const promptId = 'prm_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6);
+        const expiresAt = Date.now() + 20000;
+
+        activePromptResolver = (chosenCardId) => {
+          if (!chosenCardId) return resolve(null);
+          const found = cards.find(c => c.id === chosenCardId) || null;
+          resolve(found);
+        };
+
+        await syncHostGameStateToRoom({
+          id: promptId,
+          kind: 'CARD_CHOICE',
+          targetClientId: targetPlayer.clientId,
+          targetName: targetPlayer.name,
+          title,
+          descHtml,
+          cards,
+          cancelLabel,
+          expiresAt
+        });
+
+        // Auto-timeout after 20s if player doesn't respond
+        activePromptTimerInterval = setInterval(async () => {
+          if (Date.now() >= expiresAt && activePromptResolver) {
+            const fn = activePromptResolver;
+            activePromptResolver = null;
+            clearAllTimers();
+            addLog(`⏰ Hết 20 giây phản hồi của <strong>${targetPlayer.name}</strong> — Hệ thống tự động xử lý!`, 'text-amber-300/80');
+            await syncHostGameStateToRoom(null);
+            fn(defaultFallbackCard ? defaultFallbackCard.id : null);
+          }
+        }, 300);
+      });
+    }
+
+    function requestPlayerOptionChoice(targetPlayer, title, descHtml, options, defaultOptionId) {
+      return new Promise(async (resolve) => {
+        const promptId = 'prm_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6);
+        const expiresAt = Date.now() + 20000;
+
+        activePromptResolver = (chosenOptId) => {
+          resolve(chosenOptId || defaultOptionId);
+        };
+
+        await syncHostGameStateToRoom({
+          id: promptId,
+          kind: 'OPTION_CHOICE',
+          targetClientId: targetPlayer.clientId,
+          targetName: targetPlayer.name,
+          title,
+          descHtml,
+          options,
+          expiresAt
+        });
+
+        activePromptTimerInterval = setInterval(async () => {
+          if (Date.now() >= expiresAt && activePromptResolver) {
+            const fn = activePromptResolver;
+            activePromptResolver = null;
+            clearAllTimers();
+            addLog(`⏰ Hết 20 giây lựa chọn của <strong>${targetPlayer.name}</strong> — Tự động chọn mặc định!`, 'text-amber-300/80');
+            await syncHostGameStateToRoom(null);
+            fn(defaultOptionId);
+          }
+        }, 300);
+      });
+    }
+
+    function openModalWithCountdown(title, descHtml, cards, cancelLabel, expiresAt, onDone) {
+      const modal = document.getElementById('decision-modal');
+      document.getElementById('modal-title').innerText = title;
+      document.getElementById('modal-desc').innerHTML = descHtml;
+
+      const badge = document.getElementById('modal-countdown-badge');
+      const barWrap = document.getElementById('modal-countdown-bar-wrap');
+      const bar = document.getElementById('modal-countdown-bar');
+      badge.classList.remove('hidden');
+      barWrap.classList.remove('hidden');
+
+      const timer = setInterval(() => {
+        const rem = Math.max(0, expiresAt - Date.now());
+        badge.innerText = `⏱️ ${Math.ceil(rem / 1000)}s`;
+        bar.style.width = `${(rem / 20000) * 100}%`;
+        if (rem <= 0) {
+          clearInterval(timer);
+          modal.classList.add('hidden');
+        }
+      }, 200);
+
+      const finish = (val) => {
+        clearInterval(timer);
+        badge.classList.add('hidden');
+        barWrap.classList.add('hidden');
+        modal.classList.add('hidden');
+        onDone(val);
+      };
+
+      const cardsArea = document.getElementById('modal-cards-area');
+      cardsArea.className = 'flex flex-wrap justify-center gap-3 mb-4 max-h-[55vh] overflow-y-auto p-1';
+      cardsArea.innerHTML = '';
+
+      cards.forEach(card => {
+        const el = createCardDOM(card, true);
+        el.onclick = () => finish(card);
+        cardsArea.appendChild(el);
+      });
+
+      const actionsArea = document.getElementById('modal-actions-area');
+      actionsArea.innerHTML = '';
+      if (cancelLabel) {
+        const btn = document.createElement('button');
+        btn.className = 'px-4 py-2 rounded-xl bg-red-800 hover:bg-red-700 text-white font-bold text-sm border border-red-400/50';
+        btn.innerText = cancelLabel;
+        btn.onclick = () => finish(null);
+        actionsArea.appendChild(btn);
+      }
+
+      modal.classList.remove('hidden');
+    }
+
+    function openOptionModalWithCountdown(title, descHtml, options, expiresAt, onDone) {
+      const modal = document.getElementById('decision-modal');
+      document.getElementById('modal-title').innerText = title;
+      document.getElementById('modal-desc').innerHTML = descHtml;
+
+      const badge = document.getElementById('modal-countdown-badge');
+      const barWrap = document.getElementById('modal-countdown-bar-wrap');
+      const bar = document.getElementById('modal-countdown-bar');
+      badge.classList.remove('hidden');
+      barWrap.classList.remove('hidden');
+
+      const timer = setInterval(() => {
+        const rem = Math.max(0, expiresAt - Date.now());
+        badge.innerText = `⏱️ ${Math.ceil(rem / 1000)}s`;
+        bar.style.width = `${(rem / 20000) * 100}%`;
+        if (rem <= 0) {
+          clearInterval(timer);
+          modal.classList.add('hidden');
+        }
+      }, 200);
+
+      const finish = (val) => {
+        clearInterval(timer);
+        badge.classList.add('hidden');
+        barWrap.classList.add('hidden');
+        modal.classList.add('hidden');
+        onDone(val);
+      };
+
+      const cardsArea = document.getElementById('modal-cards-area');
+      cardsArea.innerHTML = '';
+      cardsArea.className = 'flex flex-col gap-2 mb-3 w-full';
+
+      options.forEach(opt => {
+        const btn = document.createElement('button');
+        btn.className = 'w-full text-left px-4 py-3 rounded-xl bg-stone-900 hover:bg-amber-900/70 border border-amber-600/60 text-amber-100 font-semibold text-sm transition';
+        btn.innerText = opt.label;
+        btn.onclick = () => finish(opt.id);
+        cardsArea.appendChild(btn);
+      });
+
+      document.getElementById('modal-actions-area').innerHTML = '';
+      modal.classList.remove('hidden');
+    }
+
+    /*************************************************************************
+     * 8. CORE DECK, DISTANCE & DRAW! CHECKS (HOST ENGINE)
+     *************************************************************************/
+    function drawSingleCard() {
+      if (gameState.drawPile.length === 0) {
+        if (gameState.discardPile.length === 0) return null;
+        gameState.drawPile = shuffle(gameState.discardPile);
+        gameState.discardPile = [];
+        addLog('🔄 Chồng bài rút đã hết — Xào lại chồng bài bỏ!', 'text-amber-300/80');
+      }
+      return gameState.drawPile.pop();
+    }
+
+    function drawCardsFromDeck(player, count, silent = false) {
+      const drawn = [];
+      for (let i = 0; i < count; i++) {
+        const c = drawSingleCard();
+        if (c) {
+          player.hand.push(c);
+          drawn.push(c);
+        }
+      }
+      if (!silent && drawn.length > 0) {
+        SoundFX.playCard();
+        addLog(`🃏 <strong>${player.name}</strong> rút ${drawn.length} lá bài.`);
+      }
+      return drawn;
+    }
+
+    function discardCard(card) {
+      if (!card) return;
+      gameState.discardPile.push(card);
+    }
+
+    function checkSuzyLafayette(player) {
+      if (!player || !player.alive) return;
+      if (player.character.id === 'suzy_lafayette' && player.hand.length === 0) {
+        const c = drawSingleCard();
+        if (c) {
+          player.hand.push(c);
+          addLog(`✨ <strong>${player.name}</strong> (Suzy Lafayette) hết bài trên tay nên rút ngay 1 lá!`, 'text-emerald-300');
+        }
+      }
+    }
+
+    function getAlivePlayers() {
+      return gameState.players.filter(p => p.alive);
+    }
+
+    function getRealDistance(fromPlayer, toPlayer) {
+      if (fromPlayer.id === toPlayer.id) return 0;
+      const alive = getAlivePlayers();
+      const idxA = alive.findIndex(p => p.id === fromPlayer.id);
+      const idxB = alive.findIndex(p => p.id === toPlayer.id);
+      if (idxA === -1 || idxB === -1) return 99;
+
+      const N = alive.length;
+      const diff = Math.abs(idxA - idxB);
+      const baseDist = Math.min(diff, N - diff);
+
+      let defenseBonus = 0;
+      if (toPlayer.inPlay.some(c => c.name === 'Mustang')) defenseBonus += 1;
+      if (toPlayer.character.id === 'paul_regret') defenseBonus += 1;
+
+      let offenseBonus = 0;
+      if (fromPlayer.inPlay.some(c => c.name === 'Scope')) offenseBonus += 1;
+      if (fromPlayer.character.id === 'rose_doolan') offenseBonus += 1;
+
+      return Math.max(1, baseDist + defenseBonus - offenseBonus);
+    }
+
+    function getWeaponRange(player) {
+      return player.weapon ? player.weapon.range : 1;
+    }
+
+    function canPlayUnlimitedBangs(player) {
+      return player.character.id === 'willy_the_kid' || (player.weapon && player.weapon.name === 'Volcanic');
+    }
+
+    async function performDrawCheck(player, reasonTitle, successConditionFn) {
+      const isLuckyDuke = player.character.id === 'lucky_duke';
+      const count = isLuckyDuke ? 2 : 1;
+      const candidates = [];
+      for (let i = 0; i < count; i++) {
+        const c = drawSingleCard();
+        if (c) candidates.push(c);
+      }
+      if (candidates.length === 0) return { passed: false, card: null };
+
+      let chosen = candidates[0];
+      if (candidates.length === 2) {
+        if (!player.isBot) {
+          chosen = await requestPlayerCardChoice(
+            player,
+            `🍀 Lucky Duke — ${reasonTitle}`,
+            'Chọn 1 trong 2 lá bài rút kiểm tra (lá còn lại cũng sẽ bỏ đi):',
+            candidates,
+            null,
+            candidates[0]
+          );
+          for (const c of candidates) discardCard(c);
+        } else {
+          chosen = candidates.find(c => successConditionFn(c)) || candidates[0];
+          for (const c of candidates) discardCard(c);
+          addLog(`🍀 <strong>${player.name}</strong> (Lucky Duke) lật 2 lá và chọn <strong>${chosen.name} (${chosen.suit}${chosen.rank})</strong>.`);
+        }
+      } else {
+        discardCard(chosen);
+      }
+
+      const passed = successConditionFn(chosen);
+      return { passed, card: chosen };
+    }
+
+    /*************************************************************************
+     * 9. TURN LIFECYCLE (HOST ENGINE)
+     *************************************************************************/
+    async function beginTurn(playerIdx) {
+      if (gameState.gameOver) return;
+      gameState.turnIndex = playerIdx;
+      gameState.phase = 'START';
+      gameState.bangsPlayedThisTurn = 0;
+      gameState.targetingCard = null;
+      gameState.selectedDiscardIds = [];
+
+      const player = gameState.players[playerIdx];
+      if (!player.alive) {
+        advanceToNextTurn();
+        return;
+      }
+
+      addLog(`➤ <strong>Lượt của ${player.name}</strong> (${player.character.name})`, 'text-amber-300 font-semibold');
+      await syncHostGameStateToRoom(null);
+      await sleep(400);
+
+      // 1. Check Dynamite first
+      const dynamiteIdx = player.inPlay.findIndex(c => c.name === 'Dynamite');
+      if (dynamiteIdx !== -1) {
+        const dynCard = player.inPlay[dynamiteIdx];
+        addLog(`🧨 <strong>${player.name}</strong> kiểm tra Dynamite...`, 'text-orange-400');
+        const isBoomRank = (c) => c.suit === '♠' && ['2','3','4','5','6','7','8','9'].includes(c.rank);
+        const res = await performDrawCheck(player, 'Kiểm tra Dynamite (Tránh Bích 2-9)', (c) => !isBoomRank(c));
+        const exploded = res.card && isBoomRank(res.card);
+
+        player.inPlay.splice(dynamiteIdx, 1);
+        if (exploded) {
+          SoundFX.playExplosion();
+          discardCard(dynCard);
+          showFloatingFX(getPlayerSeatElementByClientId(player.clientId), '💥 BÙM! -3 MÁU', 'text-red-500');
+          addLog(`💥 <strong>DYNAMITE PHÁT NỔ!</strong> Lá kiểm tra là <strong>${res.card.suit}${res.card.rank}</strong>. <strong>${player.name}</strong> mất 3 máu!`, 'text-red-400 font-bold');
+          await applyDamage(player, 3, null);
+          if (gameState.gameOver) return;
+          if (!player.alive) {
+            await sleep(500);
+            advanceToNextTurn();
+            return;
+          }
+        } else {
+          const nextP = getNextAlivePlayer(player.id);
+          nextP.inPlay.push(dynCard);
+          addLog(`💨 Dynamite an toàn (${res.card ? res.card.suit + res.card.rank : ''}), chuyển sang cho <strong>${nextP.name}</strong>.`, 'text-amber-200');
+        }
+        await syncHostGameStateToRoom(null);
+        await sleep(400);
+      }
+
+      // 2. Check Jail
+      const jailIdx = player.inPlay.findIndex(c => c.name === 'Jail');
+      if (jailIdx !== -1) {
+        const jailCard = player.inPlay.splice(jailIdx, 1)[0];
+        discardCard(jailCard);
+        addLog(`⛓️ <strong>${player.name}</strong> đang trong tù — Rút bài kiểm tra chất Cơ (♥)...`, 'text-sky-300');
+        const res = await performDrawCheck(player, 'Kiểm tra Nhà Tù (Cần chất Cơ ♥)', (c) => c.suit === '♥');
+        if (res.passed) {
+          addLog(`🔓 <strong>${player.name}</strong> rút được <strong>${res.card.suit}${res.card.rank}</strong> — Thoát tù và chơi bình thường!`, 'text-emerald-300');
+        } else {
+          addLog(`🔒 <strong>${player.name}</strong> rút phải <strong>${res.card ? res.card.suit + res.card.rank : '?'}</strong> — Mất lượt này!`, 'text-red-300');
+          await syncHostGameStateToRoom(null);
+          await sleep(700);
+          advanceToNextTurn();
+          return;
+        }
+        await syncHostGameStateToRoom(null);
+        await sleep(400);
+      }
+
+      // 3. Draw Phase
+      gameState.phase = 'DRAW';
+      await syncHostGameStateToRoom(null);
+      await executeDrawPhase(player);
+
+      // 4. Action Phase
+      gameState.phase = 'ACTION';
+      await syncHostGameStateToRoom(null);
+
+      if (player.isBot) {
+        await executeBotActionPhase(player);
+      }
+    }
+
+    async function executeDrawPhase(player) {
+      const charId = player.character.id;
+
+      // Kit Carlson
+      if (charId === 'kit_carlson') {
+        const top3 = [];
+        for (let i = 0; i < 3; i++) {
+          const c = drawSingleCard();
+          if (c) top3.push(c);
+        }
+        if (top3.length <= 2) {
+          player.hand.push(...top3);
+          addLog(`🔍 <strong>${player.name}</strong> (Kit Carlson) rút ${top3.length} lá.`);
+          return;
+        }
+        if (!player.isBot) {
+          const putBack = await requestPlayerCardChoice(
+            player,
+            '🔍 Kỹ năng Kit Carlson',
+            'Xem 3 lá trên cùng chồng bài. Hãy chọn <strong>1 lá để đặt trả lại</strong> đỉnh chồng bài (2 lá còn lại sẽ vào tay bạn):',
+            top3,
+            null,
+            top3[2]
+          );
+          gameState.drawPile.push(putBack);
+          const kept = top3.filter(c => c.id !== putBack.id);
+          player.hand.push(...kept);
+          addLog(`🔍 <strong>${player.name}</strong> (Kit Carlson) chọn 2 lá và trả 1 lá về chồng bài.`);
+        } else {
+          top3.sort((a, b) => evaluateCardValue(b, player) - evaluateCardValue(a, player));
+          player.hand.push(top3[0], top3[1]);
+          gameState.drawPile.push(top3[2]);
+          addLog(`🔍 <strong>${player.name}</strong> (Kit Carlson) xem 3 lá, giữ 2 lá và đặt lại 1 lá.`);
+        }
+        return;
+      }
+
+      // Jesse Jones
+      if (charId === 'jesse_jones') {
+        const targetsWithCards = getAlivePlayers().filter(p => p.id !== player.id && p.hand.length > 0);
+        if (targetsWithCards.length > 0) {
+          if (!player.isBot) {
+            const choice = await requestPlayerOptionChoice(
+              player,
+              '🤠 Kỹ năng Jesse Jones',
+              'Bạn muốn rút lá bài đầu tiên từ đâu?',
+              [
+                { id: 'deck', label: '🃏 Rút từ chồng bài như bình thường' },
+                ...targetsWithCards.map(t => ({ id: `player_${t.id}`, label: `🤏 Rút ngẫu nhiên từ tay ${t.name} (${t.hand.length} lá)` }))
+              ],
+              'deck'
+            );
+            if (choice.startsWith('player_')) {
+              const targetId = Number(choice.split('_')[1]);
+              const target = gameState.players[targetId];
+              const randIdx = Math.floor(Math.random() * target.hand.length);
+              const stolen = target.hand.splice(randIdx, 1)[0];
+              player.hand.push(stolen);
+              checkSuzyLafayette(target);
+              drawCardsFromDeck(player, 1, true);
+              addLog(`🤠 <strong>${player.name}</strong> (Jesse Jones) rút lá đầu từ tay <strong>${target.name}</strong> và 1 lá từ chồng bài!`, 'text-emerald-300');
+              return;
+            }
+          } else {
+            const enemy = targetsWithCards.find(t => isBotEnemy(player, t));
+            if (enemy) {
+              const randIdx = Math.floor(Math.random() * enemy.hand.length);
+              const stolen = enemy.hand.splice(randIdx, 1)[0];
+              player.hand.push(stolen);
+              checkSuzyLafayette(enemy);
+              drawCardsFromDeck(player, 1, true);
+              addLog(`🤠 <strong>${player.name}</strong> (Jesse Jones) rút trộm 1 lá từ tay <strong>${enemy.name}</strong> và 1 lá từ chồng bài!`, 'text-emerald-300');
+              return;
+            }
+          }
+        }
+      }
+
+      // Pedro Ramirez
+      if (charId === 'pedro_ramirez' && gameState.discardPile.length > 0) {
+        const topDiscard = gameState.discardPile[gameState.discardPile.length - 1];
+        if (!player.isBot) {
+          const choice = await requestPlayerOptionChoice(
+            player,
+            '♻️ Kỹ năng Pedro Ramirez',
+            `Lá trên cùng chồng bài bỏ là <strong>${topDiscard.name} (${topDiscard.suit}${topDiscard.rank})</strong>. Bạn muốn rút lá đầu tiên từ đâu?`,
+            [
+              { id: 'discard', label: `♻️ Lấy ${topDiscard.name} (${topDiscard.suit}${topDiscard.rank}) từ chồng bài bỏ` },
+              { id: 'deck', label: '🃏 Rút từ chồng bài rút' }
+            ],
+            'deck'
+          );
+          if (choice === 'discard') {
+            player.hand.push(gameState.discardPile.pop());
+            drawCardsFromDeck(player, 1, true);
+            addLog(`♻️ <strong>${player.name}</strong> (Pedro Ramirez) lấy <strong>${topDiscard.name}</strong> từ chồng bài bỏ và rút 1 lá!`);
+            return;
+          }
+        } else if (evaluateCardValue(topDiscard, player) >= 5) {
+          player.hand.push(gameState.discardPile.pop());
+          drawCardsFromDeck(player, 1, true);
+          addLog(`♻️ <strong>${player.name}</strong> (Pedro Ramirez) nhặt <strong>${topDiscard.name}</strong> từ chồng bài bỏ và rút 1 lá!`);
+          return;
+        }
+      }
+
+      // Black Jack
+      if (charId === 'black_jack') {
+        const first = drawSingleCard();
+        const second = drawSingleCard();
+        if (first) player.hand.push(first);
+        if (second) player.hand.push(second);
+
+        if (second && (second.suit === '♥' || second.suit === '♦')) {
+          const third = drawSingleCard();
+          if (third) player.hand.push(third);
+          addLog(`🃏 <strong>${player.name}</strong> (Black Jack) lật lá thứ 2 là <strong>${second.name} (${second.suit}${second.rank})</strong> (Đỏ) — Rút thêm lá thứ 3!`, 'text-emerald-300');
+        } else {
+          addLog(`🃏 <strong>${player.name}</strong> (Black Jack) lật lá thứ 2 là <strong>${second ? second.suit + second.rank : '?'}</strong> (Đen) — Rút 2 lá.`);
+        }
+        return;
+      }
+
+      drawCardsFromDeck(player, 2);
+    }
+
+    function getNextAlivePlayer(currentId) {
+      const N = gameState.players.length;
+      for (let offset = 1; offset <= N; offset++) {
+        const idx = (currentId + offset) % N;
+        if (gameState.players[idx].alive) return gameState.players[idx];
+      }
+      return gameState.players[currentId];
+    }
+
+    function advanceToNextTurn() {
+      if (gameState.gameOver) return;
+      const nextPlayer = getNextAlivePlayer(gameState.turnIndex);
+      beginTurn(nextPlayer.id);
+    }
+
+    /*************************************************************************
+     * 10. DAMAGE, BEER SAVING, ELIMINATION & VICTORY CONDITIONS
+     *************************************************************************/
+    async function applyDamage(target, amount, sourcePlayer) {
+      if (!target.alive) return;
+
+      if (sourcePlayer && sourcePlayer.id !== target.id && target.role === 'Sheriff') {
+        for (const bot of gameState.players) {
+          if (bot.isBot) {
+            bot.suspectedHostility[sourcePlayer.id] = (bot.suspectedHostility[sourcePlayer.id] || 0) - 3;
+          }
+        }
+      }
+
+      target.hp -= amount;
+      SoundFX.playGunshot();
+      showFloatingFX(getPlayerSeatElementByClientId(target.clientId), `-${amount} ❤️`, 'text-red-500');
+
+      // Auto-Beer saving mechanic when dropping to 0 or below (only if > 2 players alive)
+      while (target.hp <= 0 && getAlivePlayers().length > 2) {
+        const beerIdx = target.hand.findIndex(c => c.name === 'Beer');
+        if (beerIdx !== -1) {
+          const beerCard = target.hand.splice(beerIdx, 1)[0];
+          discardCard(beerCard);
+          target.hp += 1;
+          SoundFX.playHeal();
+          addLog(`🍺 <strong>${target.name}</strong> tự động uống <strong>Beer</strong> vào phút chót để giữ lại 1 máu!`, 'text-emerald-300 font-semibold');
+          checkSuzyLafayette(target);
+        } else {
+          break;
+        }
+      }
+
+      if (target.hp <= 0) {
+        target.hp = 0;
+        target.alive = false;
+        const roleInfo = ROLE_LABELS[target.role];
+        addLog(`💀 <strong>${target.name}</strong> (${target.character.name}) đã bị hạ gục! Vai trò thật sự: <strong>${roleInfo.icon} ${roleInfo.vi}</strong>.`, 'text-red-400 font-bold');
+
+        const lootCards = [...target.hand, ...target.inPlay];
+        if (target.weapon) lootCards.push(target.weapon);
+        target.hand = [];
+        target.inPlay = [];
+        target.weapon = null;
+
+        const vulture = getAlivePlayers().find(p => p.character.id === 'vulture_sam' && p.id !== target.id);
+        if (vulture && lootCards.length > 0) {
+          vulture.hand.push(...lootCards);
+          addLog(`🦅 <strong>${vulture.name}</strong> (Vulture Sam) thu gom toàn bộ ${lootCards.length} lá bài của người vừa ngã xuống!`, 'text-amber-300');
+        } else {
+          for (const c of lootCards) discardCard(c);
+        }
+
+        if (checkVictoryConditions()) {
+          await syncHostGameStateToRoom(null);
+          return;
+        }
+
+        if (sourcePlayer && sourcePlayer.alive && sourcePlayer.id !== target.id) {
+          if (target.role === 'Outlaw') {
+            addLog(`💰 <strong>${sourcePlayer.name}</strong> tiêu diệt Kẻ ngoài vòng pháp luật — Thưởng rút 3 lá bài!`, 'text-amber-300 font-semibold');
+            drawCardsFromDeck(sourcePlayer, 3, true);
+          } else if (target.role === 'Deputy' && sourcePlayer.role === 'Sheriff') {
+            addLog(`⚠️ <strong>Cảnh sát trưởng ${sourcePlayer.name}</strong> bắn nhầm Phó cảnh sát — Phải bỏ toàn bộ bài trên tay và trang bị!`, 'text-red-400 font-bold');
+            for (const c of sourcePlayer.hand) discardCard(c);
+            for (const c of sourcePlayer.inPlay) discardCard(c);
+            if (sourcePlayer.weapon) discardCard(sourcePlayer.weapon);
+            sourcePlayer.hand = [];
+            sourcePlayer.inPlay = [];
+            sourcePlayer.weapon = null;
+          }
+        }
+      } else {
+        if (target.character.id === 'bart_cassidy') {
+          drawCardsFromDeck(target, amount, true);
+          addLog(`🃏 <strong>${target.name}</strong> (Bart Cassidy) nhận sát thương nên rút ${amount} lá bài!`, 'text-emerald-300');
+        }
+        if (target.character.id === 'el_gringo' && sourcePlayer && sourcePlayer.alive && sourcePlayer.id !== target.id) {
+          for (let i = 0; i < amount; i++) {
+            if (sourcePlayer.hand.length > 0) {
+              const rIdx = Math.floor(Math.random() * sourcePlayer.hand.length);
+              const stolen = sourcePlayer.hand.splice(rIdx, 1)[0];
+              target.hand.push(stolen);
+              addLog(`🥷 <strong>${target.name}</strong> (El Gringo) rút trộm 1 lá từ tay <strong>${sourcePlayer.name}</strong>!`, 'text-emerald-300');
+              checkSuzyLafayette(sourcePlayer);
+            }
+          }
+        }
+      }
+
+      await syncHostGameStateToRoom(null);
+    }
+
+    function checkVictoryConditions() {
+      const sheriff = gameState.players.find(p => p.role === 'Sheriff');
+      const alive = getAlivePlayers();
+
+      if (!sheriff.alive) {
+        gameState.gameOver = true;
+        gameState.phase = 'GAMEOVER';
+        if (alive.length === 1 && alive[0].role === 'Renegade') {
+          gameState.winningSide = 'Renegade';
+          gameState.winTitle = '🎭 Kẻ Phản Bội Chiến Thắng!';
+          gameState.winSubtitle = `${alive[0].name} đã loại bỏ tất cả và hạ gục Cảnh sát trưởng sau cùng!`;
+        } else {
+          gameState.winningSide = 'Outlaw';
+          gameState.winTitle = '💀 Kẻ Ngoài Vòng Pháp Luật Chiến Thắng!';
+          gameState.winSubtitle = 'Cảnh sát trưởng đã bị hạ gục! Băng đảng ngoài vòng pháp luật làm chủ miền Tây.';
+        }
+        return true;
+      }
+
+      const threatsLeft = alive.filter(p => p.role === 'Outlaw' || p.role === 'Renegade');
+      if (threatsLeft.length === 0) {
+        gameState.gameOver = true;
+        gameState.phase = 'GAMEOVER';
+        gameState.winningSide = 'Sheriff';
+        gameState.winTitle = '⭐ Phe Cảnh Sát Chiến Thắng!';
+        gameState.winSubtitle = 'Tất cả Kẻ ngoài vòng pháp luật và Kẻ phản bội đã bị tiêu diệt. Công lý được thực thi!';
+        return true;
+      }
+
+      return false;
+    }
+
+    function triggerGameOverModal(winningSide, title, subtitle) {
+      const me = getLocalPlayer();
+      const humanWon = me && (
+        (winningSide === 'Sheriff' && (me.role === 'Sheriff' || me.role === 'Deputy')) ||
+        (winningSide === 'Outlaw' && me.role === 'Outlaw') ||
+        (winningSide === 'Renegade' && me.role === 'Renegade')
+      );
+
+      document.getElementById('gameover-icon').innerText = humanWon ? '🏆' : '🪦';
+      document.getElementById('gameover-title').innerText = `${title} ${humanWon ? '(BẠN THẮNG!)' : '(BẠN THUA)'}`;
+      document.getElementById('gameover-subtitle').innerText = subtitle;
+
+      const listEl = document.getElementById('gameover-roles-list');
+      listEl.innerHTML = gameState.players.map(p => {
+        const r = ROLE_LABELS[p.role] || { icon: '❓', vi: p.role, badge: 'bg-stone-700 text-white' };
+        return `
+          <div class="flex items-center justify-between bg-black/40 p-2.5 rounded-xl border ${p.alive ? 'border-amber-500/60' : 'border-stone-700 opacity-75'}">
+            <div>
+              <div class="font-bold text-sm text-amber-100">${p.name} ${p.clientId === netSession.clientId ? '(Bạn)' : ''} ${p.alive ? '❤️' : '💀'}</div>
+              <div class="text-xs text-amber-300/80">${p.character.name}</div>
+            </div>
+            <span class="text-xs font-bold px-2.5 py-1 rounded-full ${r.badge}">${r.icon} ${r.vi}</span>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('gameover-modal').classList.remove('hidden');
+    }
+
+    /*************************************************************************
+     * 11. CARD PLAYABILITY & RESOLUTION LOGIC
+     *************************************************************************/
+    function getLocalPlayer() {
+      if (!gameState) return null;
+      return gameState.players.find(p => p.clientId === netSession.clientId) || gameState.players[0];
+    }
+
+    function isCardPlayableInActionPhase(player, card) {
+      if (!card || gameState.phase !== 'ACTION' || gameState.turnIndex !== player.id) return false;
+
+      if (card.type === 'blue') {
+        if (card.subType === 'weapon') return true;
+        if (card.name === 'Jail') {
+          return getAlivePlayers().some(p => p.id !== player.id && p.role !== 'Sheriff' && p.publicRole !== 'Sheriff' && !p.inPlay.some(c => c.name === 'Jail'));
+        }
+        return !player.inPlay.some(c => c.name === card.name);
+      }
+
+      const effectiveName = (player.character.id === 'calamity_janet' && card.name === 'Missed!') ? 'Bang!' : card.name;
+
+      switch (effectiveName) {
+        case 'Bang!': {
+          if (!canPlayUnlimitedBangs(player) && gameState.bangsPlayedThisTurn >= 1) return false;
+          const range = getWeaponRange(player);
+          return getAlivePlayers().some(p => p.id !== player.id && getRealDistance(player, p) <= range);
+        }
+        case 'Missed!':
+          return false;
+        case 'Beer':
+          return player.hp < player.maxHp && getAlivePlayers().length > 2;
+        case 'Saloon':
+          return getAlivePlayers().some(p => p.hp < p.maxHp);
+        case 'Stagecoach':
+        case 'Wells Fargo':
+        case 'General Store':
+        case 'Indians!':
+        case 'Gatling':
+          return true;
+        case 'Panic!':
+          return getAlivePlayers().some(p =>
+            p.id !== player.id &&
+            getRealDistance(player, p) === 1 &&
+            ((p.handCount !== undefined ? p.handCount : p.hand.length) > 0 || p.inPlay.length > 0 || p.weapon !== null)
+          );
+        case 'Cat Balou':
+          return getAlivePlayers().some(p =>
+            p.id !== player.id &&
+            ((p.handCount !== undefined ? p.handCount : p.hand.length) > 0 || p.inPlay.length > 0 || p.weapon !== null)
+          );
+        case 'Duel':
+          return getAlivePlayers().some(p => p.id !== player.id);
+        default:
+          return false;
+      }
+    }
+
+    function getValidTargetsForCard(player, card) {
+      const effectiveName = (player.character.id === 'calamity_janet' && card.name === 'Missed!') ? 'Bang!' : card.name;
+      const aliveOthers = getAlivePlayers().filter(p => p.id !== player.id);
+
+      if (effectiveName === 'Bang!') {
+        const range = getWeaponRange(player);
+        return aliveOthers.filter(p => getRealDistance(player, p) <= range).map(p => p.id);
+      }
+      if (effectiveName === 'Panic!') {
+        return aliveOthers.filter(p => getRealDistance(player, p) === 1 && ((p.handCount !== undefined ? p.handCount : p.hand.length) > 0 || p.inPlay.length > 0 || p.weapon)).map(p => p.id);
+      }
+      if (effectiveName === 'Cat Balou') {
+        return aliveOthers.filter(p => (p.handCount !== undefined ? p.handCount : p.hand.length) > 0 || p.inPlay.length > 0 || p.weapon).map(p => p.id);
+      }
+      if (effectiveName === 'Duel') {
+        return aliveOthers.map(p => p.id);
+      }
+      if (card.name === 'Jail') {
+        return aliveOthers.filter(p => p.role !== 'Sheriff' && p.publicRole !== 'Sheriff' && !p.inPlay.some(c => c.name === 'Jail')).map(p => p.id);
+      }
+      return [];
+    }
+
+    window.onHumanCardClick = async function (cardId) {
+      const me = getLocalPlayer();
+      if (!me || gameState.turnIndex !== me.id) return;
+
+      if (gameState.phase === 'DISCARD') {
+        const idx = gameState.selectedDiscardIds.indexOf(cardId);
+        if (idx === -1) {
+          gameState.selectedDiscardIds.push(cardId);
+        } else {
+          gameState.selectedDiscardIds.splice(idx, 1);
+        }
+        renderAll();
+        return;
+      }
+
+      if (gameState.phase !== 'ACTION') return;
+      const card = me.hand.find(c => c.id === cardId);
+      if (!card || !isCardPlayableInActionPhase(me, card)) return;
+
+      const targets = getValidTargetsForCard(me, card);
+      if (targets.length > 0) {
+        gameState.targetingCard = { card, validTargetIds: targets };
+        renderAll();
+      } else {
+        await NetworkLayer.sendIntentToHost(netSession.roomCode, {
+          type: 'PLAY_CARD',
+          clientId: netSession.clientId,
+          cardId: card.id,
+          targetId: null
+        });
+      }
+    };
+
+    window.cancelTargetSelection = function () {
+      gameState.targetingCard = null;
+      renderAll();
+    };
+
+    window.onSelectTargetSeat = async function (targetId) {
+      if (!gameState.targetingCard) return;
+      if (!gameState.targetingCard.validTargetIds.includes(targetId)) return;
+
+      const { card } = gameState.targetingCard;
+      gameState.targetingCard = null;
+      renderAll();
+
+      await NetworkLayer.sendIntentToHost(netSession.roomCode, {
+        type: 'PLAY_CARD',
+        clientId: netSession.clientId,
+        cardId: card.id,
+        targetId
+      });
+    };
+
+    async function playCard(player, card, target) {
+      const handIdx = player.hand.findIndex(c => c.id === card.id);
+      if (handIdx !== -1) player.hand.splice(handIdx, 1);
+
+      SoundFX.playCard();
+
+      if (card.type === 'blue') {
+        if (card.subType === 'weapon') {
+          if (player.weapon) discardCard(player.weapon);
+          player.weapon = card;
+          addLog(`🔫 <strong>${player.name}</strong> trang bị vũ khí <strong>${card.name}</strong> (Tầm bắn ${card.range}).`, 'text-sky-300');
+        } else if (card.name === 'Jail') {
+          target.inPlay.push(card);
+          addLog(`⛓️ <strong>${player.name}</strong> tống giam <strong>${target.name}</strong> vào tù!`, 'text-sky-300');
+        } else {
+          player.inPlay.push(card);
+          addLog(`🛡️ <strong>${player.name}</strong> đặt lá <strong>${card.name}</strong> trước mặt.`, 'text-sky-300');
+        }
+        checkSuzyLafayette(player);
+        await syncHostGameStateToRoom(null);
+        return;
+      }
+
+      discardCard(card);
+      checkSuzyLafayette(player);
+
+      const effectiveName = (player.character.id === 'calamity_janet' && card.name === 'Missed!') ? 'Bang!' : card.name;
+
+      if (effectiveName === 'Bang!') {
+        gameState.bangsPlayedThisTurn += 1;
+        addLog(`💥 <strong>${player.name}</strong> bắn <strong>${target.name}</strong> bằng <strong>${card.name}</strong>!`, 'text-amber-200');
+        await syncHostGameStateToRoom(null);
+        await resolveAttackBang(player, target);
+      } else if (effectiveName === 'Beer') {
+        if (getAlivePlayers().length > 2) {
+          player.hp = Math.min(player.maxHp, player.hp + 1);
+          SoundFX.playHeal();
+          showFloatingFX(getPlayerSeatElementByClientId(player.clientId), '+1 ❤️', 'text-emerald-400');
+          addLog(`🍺 <strong>${player.name}</strong> uống <strong>Beer</strong> và hồi 1 máu!`, 'text-emerald-300');
+        }
+      } else if (effectiveName === 'Saloon') {
+        SoundFX.playHeal();
+        addLog(`🍻 <strong>${player.name}</strong> mở tiệc <strong>Saloon</strong> — Tất cả người chơi còn sống hồi 1 máu!`, 'text-emerald-300');
+        for (const p of getAlivePlayers()) {
+          if (p.hp < p.maxHp) {
+            p.hp += 1;
+            showFloatingFX(getPlayerSeatElementByClientId(p.clientId), '+1 ❤️', 'text-emerald-400');
+          }
+        }
+      } else if (effectiveName === 'Stagecoach') {
+        addLog(`🐎 <strong>${player.name}</strong> dùng <strong>Stagecoach</strong> rút thêm 2 lá bài.`);
+        drawCardsFromDeck(player, 2, true);
+      } else if (effectiveName === 'Wells Fargo') {
+        addLog(`💰 <strong>${player.name}</strong> dùng <strong>Wells Fargo</strong> rút thêm 3 lá bài.`);
+        drawCardsFromDeck(player, 3, true);
+      } else if (effectiveName === 'Panic!') {
+        await resolveStealOrDiscard(player, target, 'Panic!');
+      } else if (effectiveName === 'Cat Balou') {
+        await resolveStealOrDiscard(player, target, 'Cat Balou');
+      } else if (effectiveName === 'General Store') {
+        await resolveGeneralStore(player);
+      } else if (effectiveName === 'Gatling') {
+        addLog(`🔥 <strong>${player.name}</strong> khai hỏa <strong>Gatling</strong> vào toàn bộ bàn chơi!`, 'text-orange-400 font-semibold');
+        await syncHostGameStateToRoom(null);
+        const targets = getClockwiseTargets(player.id);
+        for (const t of targets) {
+          if (!t.alive || gameState.gameOver) continue;
+          await resolveAttackBang(player, t, true);
+          await sleep(250);
+        }
+      } else if (effectiveName === 'Indians!') {
+        addLog(`🏹 <strong>${player.name}</strong> triệu hồi <strong>Indians!</strong> — Tất cả phải đánh Bang! hoặc mất 1 máu!`, 'text-orange-300 font-semibold');
+        await syncHostGameStateToRoom(null);
+        const targets = getClockwiseTargets(player.id);
+        for (const t of targets) {
+          if (!t.alive || gameState.gameOver) continue;
+          await resolveIndiansForTarget(player, t);
+          await sleep(250);
+        }
+      } else if (effectiveName === 'Duel') {
+        addLog(`⚔️ <strong>${player.name}</strong> thách đấu <strong>Duel</strong> với <strong>${target.name}</strong>!`, 'text-amber-300 font-semibold');
+        await syncHostGameStateToRoom(null);
+        await resolveDuel(player, target);
+      }
+
+      await syncHostGameStateToRoom(null);
+    }
+
+    function getClockwiseTargets(casterId) {
+      const result = [];
+      const N = gameState.players.length;
+      for (let i = 1; i < N; i++) {
+        const p = gameState.players[(casterId + i) % N];
+        if (p.alive) result.push(p);
+      }
+      return result;
+    }
+
+    /*************************************************************************
+     * 12. SPECIFIC CARD RESOLUTIONS WITH REACTION WINDOWS
+     *************************************************************************/
+    async function resolveAttackBang(attacker, target, isGatling = false) {
+      let dodgesNeeded = (!isGatling && attacker.character.id === 'slab_the_killer') ? 2 : 1;
+      let dodgesObtained = 0;
+
+      // 1. Jourdonnais built-in Barrel
+      if (target.character.id === 'jourdonnais' && dodgesObtained < dodgesNeeded) {
+        addLog(`🛢️ <strong>${target.name}</strong> (Jourdonnais) nấp sau thùng rượu ảo...`, 'text-sky-300');
+        const res = await performDrawCheck(target, 'Kỹ năng Jourdonnais (Cần chất Cơ ♥)', (c) => c.suit === '♥');
+        if (res.passed) {
+          dodgesObtained++;
+          SoundFX.playRicochet();
+          addLog(`🛡️ Thành công! Lá kiểm tra là <strong>${res.card.suit}${res.card.rank}</strong> (Cơ) — Né được 1 phát đạn!`, 'text-emerald-300');
+        } else {
+          addLog(`💨 Thùng rượu Jourdonnais trượt (${res.card ? res.card.suit + res.card.rank : '?'}).`);
+        }
+      }
+
+      // 2. Equipped Barrel
+      if (target.inPlay.some(c => c.name === 'Barrel') && dodgesObtained < dodgesNeeded) {
+        addLog(`🛢️ <strong>${target.name}</strong> kích hoạt <strong>Barrel</strong>...`, 'text-sky-300');
+        const res = await performDrawCheck(target, 'Trang bị Barrel (Cần chất Cơ ♥)', (c) => c.suit === '♥');
+        if (res.passed) {
+          dodgesObtained++;
+          SoundFX.playRicochet();
+          addLog(`🛡️ Thành công! Barrel lật được <strong>${res.card.suit}${res.card.rank}</strong> (Cơ) — Né được 1 phát đạn!`, 'text-emerald-300');
+        } else {
+          addLog(`💨 Barrel không trúng Cơ (${res.card ? res.card.suit + res.card.rank : '?'}).`);
+        }
+      }
+
+      // 3. Reaction Window for Missed!
+      while (dodgesObtained < dodgesNeeded) {
+        const dodgeCards = target.hand.filter(c =>
+          c.name === 'Missed!' || (target.character.id === 'calamity_janet' && c.name === 'Bang!')
+        );
+
+        if (dodgeCards.length === 0) break;
+
+        if (!target.isBot) {
+          const remaining = dodgesNeeded - dodgesObtained;
+          const chosen = await requestPlayerCardChoice(
+            target,
+            isGatling ? '🔥 Bị bắn bởi Gatling!' : `💥 Bị ${attacker.name} bắn!`,
+            `Bạn cần né thêm <strong>${remaining}</strong> phát đạn. Chọn lá bài để né trong 20 giây hoặc chịu mất máu:`,
+            dodgeCards,
+            '💔 Chấp nhận mất 1 máu',
+            null
+          );
+          if (!chosen) break;
+          const idx = target.hand.findIndex(c => c.id === chosen.id);
+          target.hand.splice(idx, 1);
+          discardCard(chosen);
+          checkSuzyLafayette(target);
+          dodgesObtained++;
+          SoundFX.playRicochet();
+          addLog(`💨 <strong>${target.name}</strong> đánh <strong>${chosen.name}</strong> để né đạn!`, 'text-sky-300');
+        } else {
+          if (dodgeCards.length >= (dodgesNeeded - dodgesObtained)) {
+            const chosen = dodgeCards[0];
+            const idx = target.hand.findIndex(c => c.id === chosen.id);
+            target.hand.splice(idx, 1);
+            discardCard(chosen);
+            checkSuzyLafayette(target);
+            dodgesObtained++;
+            SoundFX.playRicochet();
+            addLog(`💨 <strong>${target.name}</strong> đánh <strong>${chosen.name}</strong> né đạn!`, 'text-sky-300');
+          } else {
+            break;
+          }
+        }
+      }
+
+      if (dodgesObtained >= dodgesNeeded) {
+        showFloatingFX(getPlayerSeatElementByClientId(target.clientId), 'NÉ ĐÒN! 💨', 'text-sky-300');
+      } else {
+        await applyDamage(target, 1, attacker);
+      }
+    }
+
+    async function resolveStealOrDiscard(caster, target, cardName) {
+      const options = [];
+      if (target.weapon) {
+        options.push({ id: `weapon_${target.weapon.id}`, label: `🔫 Vũ khí: ${target.weapon.name} (Tầm ${target.weapon.range})`, card: target.weapon, zone: 'weapon' });
+      }
+      for (const eq of target.inPlay) {
+        options.push({ id: `inplay_${eq.id}`, label: `🛡️ Trang bị: ${eq.name}`, card: eq, zone: 'inPlay' });
+      }
+      if (target.hand.length > 0) {
+        options.push({ id: 'hand_random', label: `🃏 1 lá bài bí mật trên tay (${target.hand.length} lá)`, zone: 'hand' });
+      }
+
+      if (options.length === 0) return;
+
+      let chosenOpt;
+      if (!caster.isBot) {
+        const chosenId = await requestPlayerOptionChoice(
+          caster,
+          `${cardName === 'Panic!' ? '🤏 Panic!' : '💣 Cat Balou'} lên ${target.name}`,
+          `Chọn lá bài của <strong>${target.name}</strong> để ${cardName === 'Panic!' ? 'cướp về tay' : 'ép bỏ đi'}:`,
+          options,
+          options[0].id
+        );
+        chosenOpt = options.find(o => o.id === chosenId) || options[0];
+      } else {
+        chosenOpt = options.find(o => o.card && o.card.name === 'Jail' && !isBotEnemy(caster, target))
+          || options.find(o => o.zone === 'inPlay' || o.zone === 'weapon')
+          || options[0];
+      }
+
+      let takenCard = null;
+      if (chosenOpt.zone === 'weapon') {
+        takenCard = target.weapon;
+        target.weapon = null;
+      } else if (chosenOpt.zone === 'inPlay') {
+        const idx = target.inPlay.findIndex(c => c.id === chosenOpt.card.id);
+        takenCard = target.inPlay.splice(idx, 1)[0];
+      } else if (chosenOpt.zone === 'hand') {
+        const rIdx = Math.floor(Math.random() * target.hand.length);
+        takenCard = target.hand.splice(rIdx, 1)[0];
+        checkSuzyLafayette(target);
+      }
+
+      if (takenCard) {
+        if (cardName === 'Panic!') {
+          caster.hand.push(takenCard);
+          addLog(`🤏 <strong>${caster.name}</strong> dùng <strong>Panic!</strong> cướp được ${chosenOpt.zone === 'hand' ? '1 lá trên tay' : `<strong>${takenCard.name}</strong>`} của <strong>${target.name}</strong>!`, 'text-amber-300');
+        } else {
+          discardCard(takenCard);
+          addLog(`💣 <strong>${caster.name}</strong> dùng <strong>Cat Balou</strong> hủy bỏ <strong>${takenCard.name}</strong> của <strong>${target.name}</strong>!`, 'text-amber-300');
+        }
+      }
+    }
+
+    async function resolveGeneralStore(caster) {
+      const aliveOrder = [caster, ...getClockwiseTargets(caster.id)];
+      const revealed = [];
+      for (let i = 0; i < aliveOrder.length; i++) {
+        const c = drawSingleCard();
+        if (c) revealed.push(c);
+      }
+      addLog(`🏪 <strong>${caster.name}</strong> mở <strong>General Store</strong> bày ra ${revealed.length} lá bài!`, 'text-amber-300');
+
+      for (const picker of aliveOrder) {
+        if (!picker.alive || revealed.length === 0) continue;
+        let chosen;
+        if (!picker.isBot) {
+          chosen = await requestPlayerCardChoice(
+            picker,
+            '🏪 Cửa Hàng Tạp Hóa (General Store)',
+            'Chọn 1 lá bài miễn phí từ quầy hàng:',
+            revealed,
+            null,
+            revealed[0]
+          );
+        } else {
+          revealed.sort((a, b) => evaluateCardValue(b, picker) - evaluateCardValue(a, picker));
+          chosen = revealed[0];
+          await sleep(350);
+        }
+        const idx = revealed.findIndex(c => c.id === chosen.id);
+        revealed.splice(idx, 1);
+        picker.hand.push(chosen);
+        SoundFX.playCard();
+        addLog(`🏪 <strong>${picker.name}</strong> chọn lấy <strong>${chosen.name} (${chosen.suit}${chosen.rank})</strong>.`);
+        await syncHostGameStateToRoom(null);
+      }
+    }
+
+    async function resolveIndiansForTarget(attacker, target) {
+      const bangCards = target.hand.filter(c =>
+        c.name === 'Bang!' || (target.character.id === 'calamity_janet' && c.name === 'Missed!')
+      );
+
+      if (bangCards.length > 0) {
+        if (!target.isBot) {
+          const chosen = await requestPlayerCardChoice(
+            target,
+            '🏹 Bị tấn công bởi Indians!',
+            'Bạn phải bỏ ra 1 lá <strong>Bang!</strong> để chống trả, hoặc chấp nhận mất 1 máu:',
+            bangCards,
+            '💔 Chấp nhận mất 1 máu',
+            null
+          );
+          if (chosen) {
+            const idx = target.hand.findIndex(c => c.id === chosen.id);
+            target.hand.splice(idx, 1);
+            discardCard(chosen);
+            checkSuzyLafayette(target);
+            addLog(`💥 <strong>${target.name}</strong> đánh <strong>${chosen.name}</strong> đẩy lùi Indians!`);
+            return;
+          }
+        } else {
+          const chosen = bangCards[0];
+          const idx = target.hand.findIndex(c => c.id === chosen.id);
+          target.hand.splice(idx, 1);
+          discardCard(chosen);
+          checkSuzyLafayette(target);
+          addLog(`💥 <strong>${target.name}</strong> đánh <strong>${chosen.name}</strong> đẩy lùi Indians!`);
+          return;
+        }
+      }
+
+      await applyDamage(target, 1, attacker);
+    }
+
+    async function resolveDuel(challenger, target) {
+      let currentResponder = target;
+      let otherPlayer = challenger;
+
+      while (currentResponder.alive && otherPlayer.alive && !gameState.gameOver) {
+        const bangCards = currentResponder.hand.filter(c =>
+          c.name === 'Bang!' || (currentResponder.character.id === 'calamity_janet' && c.name === 'Missed!')
+        );
+
+        let playedCard = null;
+        if (bangCards.length > 0) {
+          if (!currentResponder.isBot) {
+            playedCard = await requestPlayerCardChoice(
+              currentResponder,
+              `⚔️ Đấu Súng Tay Đôi (Duel) với ${otherPlayer.name}`,
+              'Lượt của bạn đáp trả! Đánh 1 lá <strong>Bang!</strong> để tiếp tục đấu súng hoặc chịu thua mất 1 máu:',
+              bangCards,
+              '🏳️ Chịu thua (-1 máu)',
+              null
+            );
+          } else {
+            if (!(currentResponder.role === 'Deputy' && otherPlayer.role === 'Sheriff')) {
+              playedCard = bangCards[0];
+              await sleep(350);
+            }
+          }
+        }
+
+        if (playedCard) {
+          const idx = currentResponder.hand.findIndex(c => c.id === playedCard.id);
+          currentResponder.hand.splice(idx, 1);
+          discardCard(playedCard);
+          checkSuzyLafayette(currentResponder);
+          SoundFX.playGunshot();
+          addLog(`⚔️ <strong>${currentResponder.name}</strong> bắn trả <strong>${playedCard.name}</strong> trong cuộc đấu súng!`);
+          await syncHostGameStateToRoom(null);
+          [currentResponder, otherPlayer] = [otherPlayer, currentResponder];
+        } else {
+          addLog(`🏳️ <strong>${currentResponder.name}</strong> không thể bắn trả và thua cuộc đấu súng!`, 'text-red-300');
+          await applyDamage(currentResponder, 1, otherPlayer);
+          break;
+        }
+      }
+    }
+
+    /*************************************************************************
+     * 13. LOCAL PLAYER ACTIVE SKILL (SID KETCHUM) & END TURN / DISCARD PHASE
+     *************************************************************************/
+    window.activateSidKetchum = async function () {
+      const me = getLocalPlayer();
+      if (!me || me.character.id !== 'sid_ketchum' || gameState.turnIndex !== me.id || gameState.phase !== 'ACTION') return;
+      if (me.hp >= me.maxHp || me.hand.length < 2) return;
+
+      const expiresAt = Date.now() + 20000;
+      const first = await new Promise(resolve => {
+        openModalWithCountdown('🩺 Kỹ năng Sid Ketchum (Bước 1/2)', 'Chọn lá bài thứ 1 để bỏ đi:', me.hand, 'Hủy', expiresAt, resolve);
+      });
+      if (!first) return;
+
+      const remaining = me.hand.filter(c => c.id !== first.id);
+      const second = await new Promise(resolve => {
+        openModalWithCountdown('🩺 Kỹ năng Sid Ketchum (Bước 2/2)', `Đã chọn bỏ <strong>${first.name}</strong>. Chọn lá bài thứ 2 để hồi 1 máu:`, remaining, 'Hủy', Date.now() + 20000, resolve);
+      });
+      if (!second) return;
+
+      await NetworkLayer.sendIntentToHost(netSession.roomCode, {
+        type: 'SID_KETCHUM',
+        clientId: netSession.clientId,
+        cardId1: first.id,
+        cardId2: second.id
+      });
+    };
+
+    window.humanEndTurn = async function () {
+      const me = getLocalPlayer();
+      if (!me || gameState.turnIndex !== me.id || gameState.phase !== 'ACTION') return;
+      gameState.targetingCard = null;
+
+      const excess = me.hand.length - me.hp;
+      if (excess > 0) {
+        gameState.phase = 'DISCARD';
+        gameState.selectedDiscardIds = [];
+        renderAll();
+      } else {
+        await NetworkLayer.sendIntentToHost(netSession.roomCode, {
+          type: 'END_TURN',
+          clientId: netSession.clientId,
+          discardIds: []
+        });
+      }
+    };
+
+    window.confirmHumanDiscard = async function () {
+      const me = getLocalPlayer();
+      if (!me) return;
+      const excess = me.hand.length - me.hp;
+      if (gameState.selectedDiscardIds.length !== excess) return;
+
+      const idsToDiscard = [...gameState.selectedDiscardIds];
+      gameState.selectedDiscardIds = [];
+      gameState.phase = 'ACTION';
+
+      await NetworkLayer.sendIntentToHost(netSession.roomCode, {
+        type: 'END_TURN',
+        clientId: netSession.clientId,
+        discardIds: idsToDiscard
+      });
+    };
+
+    /*************************************************************************
+     * 14. ROLE-BASED AI BOT ENGINE (HOST)
+     *************************************************************************/
+    function isBotEnemy(bot, target) {
+      if (bot.id === target.id) return false;
+      const aliveCount = getAlivePlayers().length;
+
+      if (bot.role === 'Sheriff' || bot.role === 'Deputy') {
+        if (target.role === 'Sheriff') return false;
+        const hostility = bot.suspectedHostility[target.id] || 0;
+        if (hostility < 0) return true;
+        return hostility === 0;
+      }
+
+      if (bot.role === 'Outlaw') {
+        if (target.role === 'Sheriff') return true;
+        const hostility = bot.suspectedHostility[target.id] || 0;
+        return hostility >= 0;
+      }
+
+      if (bot.role === 'Renegade') {
+        if (aliveCount === 2) return true;
+        if (target.role === 'Sheriff') return false;
+        return true;
+      }
+      return true;
+    }
+
+    function chooseBestBotTarget(bot, validTargetIds) {
+      const targets = validTargetIds.map(id => gameState.players[id]);
+      const aliveCount = getAlivePlayers().length;
+
+      let best = targets[0];
+      let bestScore = -999;
+
+      for (const t of targets) {
+        let score = 0;
+        const hostility = bot.suspectedHostility[t.id] || 0;
+
+        if (bot.role === 'Outlaw') {
+          if (t.role === 'Sheriff') score += 100;
+          else if (hostility < 0) score -= 40;
+          else score += 20;
+        } else if (bot.role === 'Sheriff' || bot.role === 'Deputy') {
+          if (t.role === 'Sheriff') score -= 500;
+          else if (hostility < 0) score += 80 - hostility * 10;
+          else score += 10;
+        } else if (bot.role === 'Renegade') {
+          if (aliveCount === 2 && t.role === 'Sheriff') score += 200;
+          else if (t.role === 'Sheriff') score -= 300;
+          else if (hostility < 0) score += 70;
+          else score += 30;
+        }
+
+        score += (5 - t.hp) * 8;
+
+        if (score > bestScore) {
+          bestScore = score;
+          best = t;
+        }
+      }
+      return best;
+    }
+
+    function evaluateCardValue(card, player) {
+      if (card.name === 'Beer' && player.hp < player.maxHp) return 10;
+      if (card.name === 'Wells Fargo' || card.name === 'Stagecoach') return 9;
+      if (card.type === 'blue' && card.subType === 'weapon' && (!player.weapon || card.range > player.weapon.range)) return 8;
+      if (card.name === 'Barrel' || card.name === 'Mustang' || card.name === 'Scope') return 7;
+      if (card.name === 'Bang!' || card.name === 'Missed!') return 6;
+      return 4;
+    }
+
+    async function executeBotActionPhase(bot) {
+      await sleep(500);
+
+      while (bot.character.id === 'sid_ketchum' && bot.hp < bot.maxHp && bot.hand.length >= 3 && !gameState.gameOver) {
+        bot.hand.sort((a, b) => evaluateCardValue(a, bot) - evaluateCardValue(b, bot));
+        const c1 = bot.hand.shift();
+        const c2 = bot.hand.shift();
+        discardCard(c1);
+        discardCard(c2);
+        bot.hp += 1;
+        SoundFX.playHeal();
+        addLog(`🩺 <strong>${bot.name}</strong> (Sid Ketchum) bỏ 2 lá hồi 1 máu!`, 'text-emerald-300');
+        await syncHostGameStateToRoom(null);
+        await sleep(400);
+      }
+
+      let safetyCounter = 0;
+      while (safetyCounter++ < 15 && bot.alive && !gameState.gameOver) {
+        let playedSomething = false;
+
+        for (const card of [...bot.hand]) {
+          if (!isCardPlayableInActionPhase(bot, card)) continue;
+
+          if (card.type === 'blue') {
+            if (card.subType === 'weapon') {
+              const bangsCount = bot.hand.filter(c => c.name === 'Bang!').length;
+              const shouldEquip = !bot.weapon || card.range > bot.weapon.range || (card.name === 'Volcanic' && bangsCount >= 2);
+              if (!shouldEquip) continue;
+              await playCard(bot, card, null);
+              playedSomething = true;
+              break;
+            } else if (card.name === 'Jail') {
+              const validIds = getValidTargetsForCard(bot, card);
+              const enemies = validIds.filter(id => isBotEnemy(bot, gameState.players[id]));
+              if (enemies.length === 0) continue;
+              const target = chooseBestBotTarget(bot, enemies);
+              await playCard(bot, card, target);
+              playedSomething = true;
+              break;
+            } else {
+              if (card.name === 'Dynamite' && bot.hp <= 2) continue;
+              await playCard(bot, card, null);
+              playedSomething = true;
+              break;
+            }
+          }
+
+          if (card.name === 'Beer' || card.name === 'Stagecoach' || card.name === 'Wells Fargo' || card.name === 'General Store' || card.name === 'Saloon') {
+            await playCard(bot, card, null);
+            playedSomething = true;
+            break;
+          }
+
+          if (card.name === 'Gatling' || card.name === 'Indians!') {
+            const sheriff = gameState.players.find(p => p.role === 'Sheriff');
+            if ((bot.role === 'Deputy' || (bot.role === 'Renegade' && getAlivePlayers().length > 2)) && sheriff.hp <= 2) {
+              continue;
+            }
+            await playCard(bot, card, null);
+            playedSomething = true;
+            break;
+          }
+
+          const targets = getValidTargetsForCard(bot, card);
+          if (targets.length > 0) {
+            const enemyTargets = targets.filter(id => isBotEnemy(bot, gameState.players[id]));
+            if (enemyTargets.length > 0) {
+              const target = chooseBestBotTarget(bot, enemyTargets);
+              await playCard(bot, card, target);
+              playedSomething = true;
+              break;
+            }
+          }
+        }
+
+        if (!playedSomething) break;
+        await sleep(550);
+      }
+
+      if (gameState.gameOver || !bot.alive) return;
+
+      gameState.phase = 'DISCARD';
+      if (bot.hand.length > bot.hp) {
+        bot.hand.sort((a, b) => evaluateCardValue(a, bot) - evaluateCardValue(b, bot));
+        const toDiscard = bot.hand.length - bot.hp;
+        for (let i = 0; i < toDiscard; i++) {
+          discardCard(bot.hand.shift());
+        }
+        addLog(`🗑️ <strong>${bot.name}</strong> bỏ bớt ${toDiscard} lá bài thừa cuối lượt.`);
+        checkSuzyLafayette(bot);
+      }
+
+      await syncHostGameStateToRoom(null);
+      await sleep(400);
+      advanceToNextTurn();
+    }
+
+    /*************************************************************************
+     * 15. UI RENDERING ENGINE (ADAPTED FOR SEATED MULTIPLAYER VIEW)
+     *************************************************************************/
+    function getPlayerSeatElementByClientId(clientId) {
+      if (clientId === netSession.clientId) return document.getElementById('human-dashboard');
+      return document.getElementById(`seat-client-${clientId}`);
+    }
+
+    function renderBullets(hp, maxHp) {
+      let html = '';
+      for (let i = 0; i < maxHp; i++) {
+        if (i < hp) {
+          html += `<span class="text-xs sm:text-sm drop-shadow" title="Máu: ${hp}/${maxHp}">🔸</span>`;
+        } else {
+          html += `<span class="text-xs sm:text-sm opacity-25" title="Máu: ${hp}/${maxHp}">▫️</span>`;
+        }
+      }
+      return html;
+    }
+
+    function createCardDOM(card, playable = false, isSelectedDiscard = false) {
+      const div = document.createElement('div');
+      const suitColor = (card.suit === '♥' || card.suit === '♦') ? 'text-red-700' : 'text-stone-900';
+      const borderClass = card.type === 'blue' ? 'blue-border' : 'brown-border';
+
+      div.className = `bang-card ${borderClass} ${playable ? 'playable' : ''} ${isSelectedDiscard ? 'selected-discard' : ''} w-28 sm:w-32 h-40 sm:h-44 p-2 flex flex-col justify-between shrink-0`;
+
+      div.innerHTML = `
+        <div class="flex items-center justify-between border-b border-stone-400/50 pb-0.5">
+          <span class="font-cinzel font-bold text-[11px] sm:text-xs leading-tight truncate">${card.name}</span>
+          <span class="font-bold text-xs ${suitColor}">${card.rank}${card.suit}</span>
+        </div>
+        <div class="text-center my-auto">
+          <div class="text-2xl sm:text-3xl">${card.icon}</div>
+          ${card.subType === 'weapon' ? `<div class="text-[10px] font-bold text-blue-900 bg-blue-200/80 rounded px-1 inline-block mt-0.5">Tầm bắn: ${card.range}</div>` : ''}
+        </div>
+        <div class="text-[9px] sm:text-[10px] leading-tight text-stone-800 bg-white/45 p-1 rounded border border-stone-400/30 line-clamp-3">
+          ${card.desc}
+        </div>
+      `;
+      return div;
+    }
+
+    function renderAll() {
+      if (!gameState) return;
+      const me = getLocalPlayer();
+      const activePlayer = gameState.players[gameState.turnIndex];
+
+      // 1. Render Other Players in clockwise seating order relative to Local Player
+      const oppContainer = document.getElementById('opponents-container');
+      oppContainer.innerHTML = '';
+
+      const N = gameState.players.length;
+      const mySeatIdx = me ? me.id : 0;
+
+      for (let offset = 1; offset < N; offset++) {
+        const p = gameState.players[(mySeatIdx + offset) % N];
+        const isTurn = gameState.turnIndex === p.id && p.alive;
+        const isValidTarget = gameState.targetingCard && gameState.targetingCard.validTargetIds.includes(p.id);
+        const distFromMe = p.alive && me && me.alive ? getRealDistance(me, p) : '-';
+
+        const knownRole = (p.role && p.role !== 'Secret') ? p.role : p.publicRole;
+        const roleInfo = knownRole ? ROLE_LABELS[knownRole] : null;
+        const handCountDisplay = p.handCount !== undefined ? p.handCount : p.hand.length;
+
+        const seat = document.createElement('div');
+        seat.id = `seat-client-${p.clientId}`;
+        seat.className = `wood-panel rounded-xl p-2.5 flex flex-col justify-between transition relative ${isTurn ? 'active-turn-seat' : ''} ${isValidTarget ? 'valid-target' : ''} ${!p.alive ? 'opacity-50 grayscale' : ''}`;
+
+        if (isValidTarget) {
+          seat.onclick = () => onSelectTargetSeat(p.id);
+        }
+
+        const eqTags = [];
+        if (p.weapon) eqTags.push(`<span class="bg-blue-950 text-sky-200 border border-sky-600/60 px-1.5 py-0.5 rounded text-[10px]">🔫 ${p.weapon.name} (${p.weapon.range})</span>`);
+        for (const eq of p.inPlay) {
+          eqTags.push(`<span class="bg-blue-950 text-sky-200 border border-sky-600/60 px-1.5 py-0.5 rounded text-[10px]">${eq.icon} ${eq.name}</span>`);
+        }
+
+        seat.innerHTML = `
+          <div>
+            <div class="flex items-center justify-between gap-1">
+              <span class="font-bold text-xs sm:text-sm text-amber-200 truncate">${p.isBot ? '🤖 ' : '🤠 '}${p.name}</span>
+              ${p.alive
+                ? `<span class="text-[10px] bg-black/50 text-amber-300 px-1.5 py-0.5 rounded border border-amber-700/50" title="Khoảng cách từ bạn tới ${p.name}">📏 ${distFromMe}</span>`
+                : `<span class="text-[10px] bg-red-950 text-red-300 px-1.5 py-0.5 rounded">💀 Bị loại</span>`
+              }
+            </div>
+
+            <div class="flex items-center justify-between mt-1">
+              <span class="text-[11px] font-cinzel text-amber-100/90 truncate" title="${p.character.desc}">${p.character.name}</span>
+              ${roleInfo
+                ? `<span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full ${roleInfo.badge}">${roleInfo.icon} ${roleInfo.vi}</span>`
+                : `<span class="text-[9px] px-1.5 py-0.5 rounded-full bg-stone-800 text-stone-300 border border-stone-600">❓ Bí mật</span>`
+              }
+            </div>
+
+            <div class="flex items-center justify-between mt-1.5">
+              <div class="flex flex-wrap gap-0.5">${renderBullets(p.hp, p.maxHp)}</div>
+              <span class="text-[11px] text-amber-200/90 font-semibold" title="Số lá bài trên tay">🃏 ${handCountDisplay}</span>
+            </div>
+          </div>
+
+          <div class="mt-2 pt-1.5 border-t border-amber-800/40 flex flex-wrap gap-1 min-h-[24px]">
+            ${eqTags.length > 0 ? eqTags.join('') : '<span class="text-[10px] text-stone-400 italic">Không có trang bị</span>'}
+          </div>
+        `;
+        oppContainer.appendChild(seat);
+      }
+
+      // 2. Center Table Status
+      document.getElementById('draw-pile-count').innerText = gameState.drawPile.length;
+      document.getElementById('discard-pile-count').innerText = gameState.discardPileCountOverride !== undefined ? gameState.discardPileCountOverride : gameState.discardPile.length;
+      document.getElementById('alive-counter').innerText = `Sống: ${getAlivePlayers().length}/${gameState.players.length}`;
+
+      const discardSlot = document.getElementById('discard-pile-slot');
+      if (gameState.discardPile.length > 0) {
+        const topCard = gameState.discardPile[gameState.discardPile.length - 1];
+        const suitColor = (topCard.suit === '♥' || topCard.suit === '♦') ? 'text-red-700' : 'text-stone-900';
+        discardSlot.innerHTML = `
+          <div class="bang-card ${topCard.type === 'blue' ? 'blue-border' : 'brown-border'} w-full h-full p-1.5 flex flex-col justify-between text-left">
+            <div class="flex justify-between items-center text-[10px] font-bold">
+              <span class="truncate">${topCard.name}</span>
+              <span class="${suitColor}">${topCard.rank}${topCard.suit}</span>
+            </div>
+            <div class="text-center text-xl">${topCard.icon}</div>
+            <div class="text-[9px] text-center text-stone-700 font-semibold">Đã bỏ</div>
+          </div>
+        `;
+      } else {
+        discardSlot.innerHTML = '<span class="text-xs text-amber-200/50">Trống</span>';
+      }
+
+      document.getElementById('turn-banner').innerText = `Lượt của ${activePlayer.name} (${activePlayer.character.name})`;
+      const phaseNames = {
+        START: '⏳ Kiểm tra đầu lượt (Dynamite / Jail)',
+        DRAW: '🃏 Giai đoạn rút bài',
+        ACTION: '🔫 Giai đoạn hành động',
+        DISCARD: '🗑️ Giai đoạn bỏ bài thừa cuối lượt',
+        GAMEOVER: '🏁 Trận đấu kết thúc'
+      };
+      document.getElementById('phase-banner').innerText = phaseNames[gameState.phase] || '';
+
+      const isMyTurn = me && gameState.turnIndex === me.id;
+      const instrBanner = document.getElementById('instruction-banner');
+      const cancelBtn = document.getElementById('btn-cancel-target');
+      if (gameState.targetingCard) {
+        instrBanner.innerHTML = `🎯 Chọn mục tiêu trên bàn cho lá <strong>${gameState.targetingCard.card.name}</strong>!`;
+        cancelBtn.classList.remove('hidden');
+      } else if (isMyTurn && gameState.phase === 'DISCARD') {
+        const excess = me.hand.length - me.hp;
+        instrBanner.innerHTML = `🗑️ Bạn đang dư <strong>${excess}</strong> lá bài so với máu hiện tại. Hãy chọn đúng ${excess} lá để bỏ!`;
+        cancelBtn.classList.add('hidden');
+      } else if (isMyTurn && gameState.phase === 'ACTION') {
+        instrBanner.innerHTML = '✨ Nhấp vào các lá bài phát sáng trên tay để đánh hoặc nhấn <strong>Kết Thúc Lượt</strong>.';
+        cancelBtn.classList.add('hidden');
+      } else {
+        instrBanner.innerHTML = `⏳ Đang chờ <strong>${activePlayer.name}</strong> hành động...`;
+        cancelBtn.classList.add('hidden');
+      }
+
+      // 3. Local Player Dashboard
+      if (!me) return;
+      const humanDash = document.getElementById('human-dashboard');
+      if (isMyTurn && me.alive) {
+        humanDash.classList.add('active-turn-seat');
+      } else {
+        humanDash.classList.remove('active-turn-seat');
+      }
+
+      document.getElementById('human-name').innerText = me.name;
+      const hRole = ROLE_LABELS[me.role] || { icon: '❓', vi: 'Bí mật', badge: 'bg-stone-700 text-white' };
+      const roleBadge = document.getElementById('human-role-badge');
+      roleBadge.className = `text-[11px] font-bold px-2 py-0.5 rounded-full ${hRole.badge}`;
+      roleBadge.innerText = `${hRole.icon} ${hRole.vi}`;
+
+      document.getElementById('human-char-name').innerText = me.character.name;
+      document.getElementById('human-char-desc').innerText = me.character.desc;
+      document.getElementById('human-hp-bullets').innerHTML = renderBullets(me.hp, me.maxHp);
+      document.getElementById('human-range-info').innerText = `Tầm bắn: ${getWeaponRange(me)}`;
+
+      const hEqList = document.getElementById('human-equipment-list');
+      const hEqItems = [];
+      if (me.weapon) {
+        hEqItems.push(`<span class="bg-blue-950 text-sky-200 border border-sky-500/70 px-2 py-1 rounded-lg text-xs font-semibold">🔫 ${me.weapon.name} (Tầm ${me.weapon.range})</span>`);
+      }
+      for (const eq of me.inPlay) {
+        hEqItems.push(`<span class="bg-blue-950 text-sky-200 border border-sky-500/70 px-2 py-1 rounded-lg text-xs font-semibold">${eq.icon} ${eq.name}</span>`);
+      }
+      hEqList.innerHTML = hEqItems.length > 0 ? hEqItems.join('') : '<span class="text-[11px] text-stone-400 italic">Chưa có trang bị</span>';
+
+      document.getElementById('human-hand-count').innerText = me.hand.length;
+      document.getElementById('human-hand-limit').innerText = me.hp;
+      document.getElementById('human-bang-status').innerText = canPlayUnlimitedBangs(me)
+        ? `Bang! trong lượt: ${gameState.bangsPlayedThisTurn}/∞`
+        : `Bang! trong lượt: ${gameState.bangsPlayedThisTurn}/1`;
+
+      const handContainer = document.getElementById('human-hand-cards');
+      handContainer.innerHTML = '';
+      if (!me.alive) {
+        handContainer.innerHTML = '<div class="text-sm text-red-400 font-bold mx-auto">💀 Bạn đã bị loại khỏi cuộc chơi. Đang theo dõi diễn biến còn lại...</div>';
+      } else if (me.hand.length === 0) {
+        handContainer.innerHTML = '<div class="text-xs text-amber-200/50 italic mx-auto">Không có lá bài nào trên tay</div>';
+      } else {
+        for (const card of me.hand) {
+          if (!card) continue;
+          const playable = isMyTurn && (
+            gameState.phase === 'DISCARD' || isCardPlayableInActionPhase(me, card)
+          );
+          const isSelectedDiscard = gameState.selectedDiscardIds.includes(card.id);
+          const cardEl = createCardDOM(card, playable, isSelectedDiscard);
+          if (playable) {
+            cardEl.onclick = () => onHumanCardClick(card.id);
+          }
+          handContainer.appendChild(cardEl);
+        }
+      }
+
+      const btnSid = document.getElementById('btn-sid-ketchum');
+      if (me.character.id === 'sid_ketchum' && isMyTurn && gameState.phase === 'ACTION' && me.hp < me.maxHp && me.hand.length >= 2) {
+        btnSid.classList.remove('hidden');
+      } else {
+        btnSid.classList.add('hidden');
+      }
+
+      const btnConfirmDiscard = document.getElementById('btn-confirm-discard');
+      const btnEndTurn = document.getElementById('btn-end-turn');
+
+      if (isMyTurn && gameState.phase === 'DISCARD') {
+        const excess = me.hand.length - me.hp;
+        btnConfirmDiscard.classList.remove('hidden');
+        document.getElementById('discard-selected-count').innerText = `${gameState.selectedDiscardIds.length}/${excess}`;
+        btnConfirmDiscard.disabled = gameState.selectedDiscardIds.length !== excess;
+        btnEndTurn.classList.add('hidden');
+      } else {
+        btnConfirmDiscard.classList.add('hidden');
+        btnEndTurn.classList.remove('hidden');
+        btnEndTurn.disabled = !(isMyTurn && gameState.phase === 'ACTION');
+      }
+    }
+
+    // Initialize Network & Reconnect if sessionStorage holds an active room
+    window.onload = async function () {
+      initSetupUI();
+      await NetworkLayer.init();
+
+      if (netSession.roomCode) {
+        const savedRoom = await NetworkLayer.fetchRoomOnce(netSession.roomCode);
+        if (savedRoom && savedRoom.members && savedRoom.members.some(m => m.clientId === netSession.clientId)) {
+          netSession.isHost = savedRoom.hostId === netSession.clientId;
+          persistSession();
+          NetworkLayer.subscribeRoom(netSession.roomCode);
+          handleIncomingRoomSnapshot(savedRoom);
+        } else {
+          netSession.roomCode = '';
+          netSession.isHost = false;
+          persistSession();
+        }
+      }
+    };
+  </script>
+</body>
+</html>echo "# Bang-web" >> README.md
+git init
+git add README.md
+git commit -m "first commit"
+git branch -M main
+git remote add origin https://github.com/Thahv-code/Bang-web.git
+git push -u origin main
