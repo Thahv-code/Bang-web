@@ -1,0 +1,153 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --wood-dark: #160c06;
+    --wood-mid: #2a180d;
+    --wood-light: #422615;
+    --parchment-light: #f6e7cb;
+    --parchment-mid: #e6cb9f;
+    --parchment-dark: #cda872;
+    --gold-brass: #d4a13e;
+    --crimson-blood: #9b1c1c;
+  }
+
+  body {
+    font-family: 'Crimson Pro', Georgia, 'Times New Roman', serif;
+    background:
+      radial-gradient(ellipse at center, #3b2212 0%, #231309 55%, #120904 100%);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+}
+
+.font-western {
+  font-family: 'Rye', 'Cinzel', Georgia, serif;
+}
+
+.font-display {
+  font-family: 'Cinzel', Georgia, serif;
+}
+
+/* Subtle wood plank grain overlay */
+.wood-surface {
+  background-color: #24140b;
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 210, 150, 0.025) 0px,
+      rgba(255, 210, 150, 0.025) 2px,
+      transparent 2px,
+      transparent 64px
+    ),
+    radial-gradient(circle at 50% 45%, rgba(164, 98, 42, 0.24), rgba(18, 9, 4, 0.85));
+}
+
+/* Saloon felt / aged leather center ring */
+.saloon-table {
+  background:
+    radial-gradient(circle at 50% 45%, #3d2a19 0%, #2b1b0f 65%, #1b1008 100%);
+  box-shadow:
+    inset 0 0 60px rgba(0, 0, 0, 0.78),
+    inset 0 0 0 3px rgba(212, 161, 62, 0.35),
+    0 20px 50px rgba(0, 0, 0, 0.8);
+}
+
+/* Aged parchment card background */
+.parchment-card {
+  background:
+    radial-gradient(circle at 25% 20%, rgba(255, 250, 235, 0.75), transparent 60%),
+    linear-gradient(165deg, #f7ebd2 0%, #e9d0a5 55%, #d6b37d 100%);
+  color: #2c180a;
+}
+
+.parchment-panel {
+  background:
+    linear-gradient(180deg, rgba(244, 227, 194, 0.96) 0%, rgba(226, 198, 151, 0.96) 100%);
+  color: #2c180a;
+}
+
+@keyframes shakeScreen {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  15% { transform: translate(-7px, 4px) rotate(-0.8deg); }
+  30% { transform: translate(7px, -5px) rotate(0.8deg); }
+  45% { transform: translate(-5px, -3px) rotate(-0.5deg); }
+  60% { transform: translate(5px, 4px) rotate(0.5deg); }
+  75% { transform: translate(-3px, 2px) rotate(-0.2deg); }
+}
+
+.animate-shake {
+  animation: shakeScreen 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+@keyframes floatBadge {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 6px) scale(0.75);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-50%, -8px) scale(1.08);
+  }
+  80% {
+    opacity: 1;
+    transform: translate(-50%, -22px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -34px) scale(0.95);
+  }
+}
+
+.animate-float-badge {
+  animation: floatBadge 1.35s ease-out forwards;
+}
+
+@keyframes pulseLantern {
+  0%, 100% {
+    box-shadow: 0 0 0 2px rgba(245, 185, 66, 0.75), 0 0 18px rgba(245, 158, 11, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.95), 0 0 28px rgba(245, 158, 11, 0.75);
+  }
+}
+
+.active-turn-glow {
+  animation: pulseLantern 1.8s ease-in-out infinite;
+}
+
+@keyframes bulletTrace {
+  0% {
+    stroke-dashoffset: 100;
+    opacity: 1;
+  }
+  70% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+
+.animate-bullet-trace {
+  stroke-dasharray: 100;
+  animation: bulletTrace 0.65s ease-out forwards;
+}
+
+/* Custom warm scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(20, 10, 5, 0.5);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(180, 126, 56, 0.55);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(212, 161, 62, 0.85);
+}
