@@ -17,9 +17,22 @@ import { createGame, dispatchAction } from '../engine/engine.js';
 import { sanitizeStateForPlayer } from '../engine/view.js';
 import { decideNextAIAction } from '../engine/ai.js';
 import { getDefaultPendingAction, getPendingSignature } from '../engine/pendingDefaults.js';
+import { getAutoTurnActions } from '../engine/turnDefaults.js';
 import { getActiveActorId } from '../engine/network/transport.js';
 import { db, formatFirestoreError, initError } from './firebase.js';
 import {
+  HEARTBEAT_MS,
+  STALE_TIMEOUT_MS,
+  WATCHDOG_MS,
+  findSeatForMember,
+  isPresenceStale,
+  pickNextHostId,
+  prefixBotName,
+  renameSeatToBot,
+  stripBotPrefix,
+} from './presence.js';
+import {
+  claimHostIfStale,
   deepClone,
   deleteActionDoc,
   fetchRoomOnce,
@@ -31,9 +44,15 @@ import {
   rememberRoomCode,
   saveRoom,
   sendActionDoc,
+  sendPresenceBeacon,
   shouldAutoRejoin,
   subscribeActions,
+  subscribePresence,
   subscribeRoom,
+  touchHostSeen,
+  touchMemberSeen,
+  updateRoomFields,
+  writePresence,
 } from './roomService.js';
 
 const MIN_MEMBERS = 4;
@@ -41,7 +60,8 @@ const MAX_MEMBERS = 7;
 const MAX_CHATS = 100;
 const MAX_ACTION_LOG = 180;
 const JOIN_TIMEOUT_MS = 6000;
-const PENDING_TIMEOUT_MS = 20000;
+const PENDING_TIMEOUT_MS = 12000;
+const TURN_TIMEOUT_MS = 30000;
 
 function sanitizeName(rawName, fallback) {
   const cleaned = String(rawName || '').trim().replace(/\s+/g, ' ').slice(0, 22);
@@ -72,12 +92,22 @@ export function useOnlineRoom() {
   const unsubsRef = useRef([]);
   const botTimerRef = useRef(null);
   const pendingTimerRef = useRef(null);
+  const turnTimerRef = useRef(null);
   const pendingKeyRef = useRef(null);
   const pendingDeadlineRef = useRef(null);
   const joinTimeoutRef = useRef(null);
+  const heartbeatTimerRef = useRef(null);
+  const watchdogTimerRef = useRef(null);
+  const presenceRef = useRef({});
+  const presenceSeenRef = useRef(false);
+  const presenceErrorReportedRef = useRef(false);
+  const roomUnsubRef = useRef(null);
+  const hostActionUnsubRef = useRef(false);
+  const hostPromotionInFlightRef = useRef(false);
   const eventSeqRef = useRef(0);
   const lastErrorSeqRef = useRef(0);
   const sawRoomSnapshotRef = useRef(false);
+  const sawMyselfRef = useRef(false);
   const processedActionIdsRef = useRef(new Set());
   const actionChainRef = useRef(Promise.resolve());
   const saveChainRef = useRef(Promise.resolve());
@@ -90,6 +120,8 @@ export function useOnlineRoom() {
 
   const scheduleBotsRef = useRef(() => {});
   const applyHostActionRef = useRef(() => ({ ok: false, error: 'Chưa sẵn sàng.' }));
+  const reconcileRef = useRef(() => {});
+  const promoteRef = useRef(() => {});
 
   const viewerId = useMemo(() => {
     if (!room?.gameState || !room?.seatMap) return null;
@@ -133,6 +165,27 @@ export function useOnlineRoom() {
     pendingDeadlineRef.current = null;
   }
 
+  function clearTurnTimer() {
+    if (turnTimerRef.current) {
+      clearTimeout(turnTimerRef.current);
+      turnTimerRef.current = null;
+    }
+  }
+
+  function clearHeartbeat() {
+    if (heartbeatTimerRef.current) {
+      clearInterval(heartbeatTimerRef.current);
+      heartbeatTimerRef.current = null;
+    }
+  }
+
+  function clearWatchdog() {
+    if (watchdogTimerRef.current) {
+      clearInterval(watchdogTimerRef.current);
+      watchdogTimerRef.current = null;
+    }
+  }
+
   function clearJoinTimeout() {
     if (joinTimeoutRef.current) {
       clearTimeout(joinTimeoutRef.current);
@@ -149,8 +202,18 @@ export function useOnlineRoom() {
       }
     }
     unsubsRef.current = [];
+    try {
+      roomUnsubRef.current?.();
+    } catch {
+      // ignore
+    }
+    roomUnsubRef.current = null;
+    hostActionUnsubRef.current = false;
     clearBotTimer();
     clearPendingTimer();
+    clearTurnTimer();
+    clearHeartbeat();
+    clearWatchdog();
     clearJoinTimeout();
   }
 
@@ -162,7 +225,14 @@ export function useOnlineRoom() {
     eventSeqRef.current = 0;
     lastErrorSeqRef.current = 0;
     sawRoomSnapshotRef.current = false;
+    sawMyselfRef.current = false;
+    presenceRef.current = {};
+    presenceSeenRef.current = false;
+    presenceErrorReportedRef.current = false;
     clearPendingTimer();
+    clearTurnTimer();
+    clearHeartbeat();
+    clearWatchdog();
     processedActionIdsRef.current.clear();
     actionChainRef.current = Promise.resolve();
     saveChainRef.current = Promise.resolve();
@@ -325,6 +395,64 @@ export function useOnlineRoom() {
     return Date.now() + PENDING_TIMEOUT_MS;
   }
 
+  function computeTurnDeadline(state, currentRoom) {
+    if (!state || state.phase === PHASES.GAME_OVER || state.pending) return null;
+    const actorId = getActiveActorId(state);
+    const member = getSeatMember(currentRoom, actorId);
+    if (!member || member.isBot) return null;
+    return Date.now() + TURN_TIMEOUT_MS;
+  }
+
+  /**
+   * Host failsafe for the 30s main turn. When time runs out the host performs
+   * the same deterministic actions the UI would (end turn + discard excess).
+   */
+  function armTurnTimeout() {
+    clearTurnTimer();
+    const currentRoom = roomRef.current;
+    const state = stateRef.current;
+    if (
+      !isHostRef.current ||
+      !currentRoom ||
+      currentRoom.status !== 'PLAYING' ||
+      !state ||
+      state.phase === PHASES.GAME_OVER ||
+      state.pending
+    ) {
+      return;
+    }
+
+    const actorId = getActiveActorId(state);
+    const member = getSeatMember(currentRoom, actorId);
+    if (!member || member.isBot) return;
+
+    const deadline = Number(currentRoom.turnDeadline) || Date.now() + TURN_TIMEOUT_MS;
+    turnTimerRef.current = setTimeout(() => {
+      turnTimerRef.current = null;
+      const latestRoom = roomRef.current;
+      const latestState = stateRef.current;
+      if (
+        !isHostRef.current ||
+        !latestRoom ||
+        latestRoom.status !== 'PLAYING' ||
+        !latestState ||
+        latestState.phase === PHASES.GAME_OVER ||
+        latestState.pending
+      ) {
+        return;
+      }
+      const activeId = getActiveActorId(latestState);
+      const activeMember = getSeatMember(latestRoom, activeId);
+      if (!activeMember || activeMember.isBot) return;
+
+      const actions = getAutoTurnActions(latestState, activeId);
+      for (const action of actions) {
+        const res = applyHostActionRef.current?.(action, { silent: true });
+        if (!res?.ok) break;
+      }
+    }, Math.max(0, deadline - Date.now()));
+  }
+
   function applyHostAction(action, options = {}) {
     const currentRoom = roomRef.current;
     const currentState = stateRef.current;
@@ -355,6 +483,7 @@ export function useOnlineRoom() {
     const nextState = pruneStateForRoom(result.state);
     stateRef.current = nextState;
     clearPendingTimer();
+    clearTurnTimer();
     const seq = (currentRoom.gameEvent?.seq || 0) + 1;
     const events = result.events || [];
     const nextRoom = {
@@ -362,6 +491,7 @@ export function useOnlineRoom() {
       gameState: nextState,
       gameEvent: { seq, events },
       pendingDeadline: computePendingDeadline(nextState),
+      turnDeadline: computeTurnDeadline(nextState, currentRoom),
     };
     roomRef.current = nextRoom;
     eventSeqRef.current = seq;
@@ -369,18 +499,273 @@ export function useOnlineRoom() {
     emitEvents(seq, events);
     persistRoom(nextRoom);
     armPendingTimeout();
+    armTurnTimeout();
     scheduleBotsRef.current?.();
     return { ok: true, events };
   }
   applyHostActionRef.current = applyHostAction;
 
+  function resolvePendingIfBot(currentRoom, state) {
+    if (!currentRoom || !state?.pending) return;
+    const pendingMember = getSeatMember(currentRoom, state.pending.playerId);
+    if (!pendingMember?.isBot) return;
+    const action = getDefaultPendingAction(state.pending, state.pending.playerId);
+    if (action) {
+      applyHostActionRef.current?.({ ...action, auto: true }, { silent: true });
+    }
+  }
+
+  /** Convert a human seat into an AI-controlled seat (keeps role balance). */
+  function convertMemberToBot(currentRoom, clientId, options = {}) {
+    const left = options.left === true;
+    let changed = false;
+    const members = (currentRoom.members || []).map((m) => {
+      if (m.clientId !== clientId || m.isBot) return m;
+      changed = true;
+      return {
+        ...m,
+        isBot: true,
+        autoBot: !left,
+        left: Boolean(left),
+        lastSeen: left ? 0 : Number(m.lastSeen) || 0,
+      };
+    });
+    if (!changed) return null;
+
+    let nextState = stateRef.current;
+    if (nextState) {
+      nextState = deepClone(nextState);
+      renameSeatToBot(nextState, currentRoom.seatMap, clientId, true);
+    }
+    const nextRoom = {
+      ...currentRoom,
+      members,
+      gameState: nextState,
+      turnDeadline: computeTurnDeadline(nextState, { ...currentRoom, members }),
+    };
+    stateRef.current = nextState;
+    roomRef.current = nextRoom;
+    if (isMounted()) setRoom(nextRoom);
+    persistRoom(nextRoom);
+    armPendingTimeout();
+    armTurnTimeout();
+    scheduleBotsRef.current?.();
+    resolvePendingIfBot(nextRoom, nextState);
+    return nextRoom;
+  }
+
+  /**
+   * Host watchdog: turn silent humans into bots (in-game) or remove them from
+   * the lobby, and restore control when a reconnecting player is fresh again.
+   */
+  function reconcileMembersWithPresence() {
+    const currentRoom = roomRef.current;
+    if (!isHostRef.current || !currentRoom || currentRoom.status === 'CLOSED') return;
+
+    const presence = presenceRef.current || {};
+    const now = Date.now();
+    const members = [];
+    let changed = false;
+    let removedAny = false;
+    let botChanged = false;
+
+    for (const member of currentRoom.members || []) {
+      if (!member) continue;
+      const nativeBot = String(member.clientId || '').startsWith('bot_');
+      if (nativeBot || member.clientId === clientIdRef.current) {
+        members.push(member);
+        continue;
+      }
+
+      const presenceEntry = presence[member.clientId];
+      const rawLastSeen = presenceEntry?.lastSeen ?? member.lastSeen;
+      // A member heartbeat mirror is enough while the presence snapshot is
+      // catching up; only completely unknown timestamps are left untouched.
+      if (!presenceEntry && !member.lastSeen) {
+        members.push(member);
+        continue;
+      }
+
+      const lastSeen = Number(rawLastSeen) || 0;
+      const stale = isPresenceStale(lastSeen, now);
+
+      if (stale && currentRoom.status === 'LOBBY') {
+        changed = true;
+        removedAny = true;
+        continue;
+      }
+
+      if (stale && currentRoom.status === 'PLAYING') {
+        if (!member.isBot) {
+          changed = true;
+          botChanged = true;
+          members.push({ ...member, isBot: true, autoBot: true, lastSeen });
+        } else {
+          members.push(member);
+        }
+        continue;
+      }
+
+      if (!stale && member.isBot && member.autoBot) {
+        changed = true;
+        botChanged = true;
+        members.push({ ...member, isBot: false, autoBot: false, left: false, lastSeen });
+        continue;
+      }
+
+      members.push(member);
+    }
+
+    if (!changed) return;
+
+    let nextState = stateRef.current;
+    if (nextState && botChanged) {
+      nextState = deepClone(nextState);
+      for (const member of currentRoom.members || []) {
+        const after = members.find((m) => m.clientId === member.clientId);
+        if (!after) continue;
+        if (Boolean(member.isBot) !== Boolean(after.isBot)) {
+          renameSeatToBot(nextState, currentRoom.seatMap, member.clientId, after.isBot);
+        }
+      }
+    }
+
+    const nextRoom = {
+      ...currentRoom,
+      members,
+      gameState: nextState,
+      turnDeadline: computeTurnDeadline(nextState, { ...currentRoom, members }),
+    };
+    stateRef.current = nextState;
+    roomRef.current = nextRoom;
+    if (isMounted()) setRoom(nextRoom);
+    persistRoom(nextRoom);
+    armPendingTimeout();
+    armTurnTimeout();
+    scheduleBotsRef.current?.();
+    resolvePendingIfBot(nextRoom, nextState);
+
+    if (removedAny) {
+      // Lobby members were removed; nothing else to do.
+    }
+  }
+  reconcileRef.current = reconcileMembersWithPresence;
+
+  /** Promote this guest to authoritative host after host migration. */
+  function promoteToHost(roomData) {
+    if (isHostRef.current) return;
+    const code = roomCodeRef.current;
+    if (!code || !roomData) return;
+    if (roomData.roomCode && roomData.roomCode !== code) return;
+
+    isHostRef.current = true;
+    stateRef.current = roomData.gameState || stateRef.current || null;
+    eventSeqRef.current = roomData.gameEvent?.seq || eventSeqRef.current || 0;
+    lastErrorSeqRef.current = roomData.lastError?.seq || lastErrorSeqRef.current || 0;
+
+    const nextRoom = { ...roomData, hostId: clientIdRef.current, hostSeenAt: Date.now() };
+    roomRef.current = nextRoom;
+    if (isMounted()) setRoom(nextRoom);
+
+    subscribeAsHost(code);
+    touchHostSeen(code).catch(() => {});
+    writePresence(code, clientIdRef.current, {
+      name: nextRoom.members?.find((m) => m.clientId === clientIdRef.current)?.name || '',
+    }).catch(() => {});
+
+    if (nextRoom.status === 'PLAYING') {
+      armPendingTimeout();
+      armTurnTimeout();
+      scheduleBotsRef.current?.();
+      reconcileRef.current?.();
+      resolvePendingIfBot(nextRoom, stateRef.current);
+    }
+  }
+  promoteRef.current = promoteToHost;
+
+  async function maybeClaimHost() {
+    const currentRoom = roomRef.current;
+    if (!currentRoom || isHostRef.current || currentRoom.status === 'CLOSED') return;
+    if (hostPromotionInFlightRef.current) return;
+
+    const presence = presenceRef.current || {};
+    const hostPresence = presence[currentRoom.hostId];
+    const lastHostSeen = Math.max(
+      Number(currentRoom.hostSeenAt) || 0,
+      Number(hostPresence?.lastSeen) || 0
+    );
+    const noPresenceData = Object.keys(presence).length === 0;
+    if (!lastHostSeen && noPresenceData) return;
+    if (lastHostSeen && !isPresenceStale(lastHostSeen)) return;
+
+    hostPromotionInFlightRef.current = true;
+    try {
+      const result = await claimHostIfStale(
+        currentRoom.roomCode,
+        clientIdRef.current,
+        STALE_TIMEOUT_MS
+      );
+      if (result?.claimed) {
+        promoteRef.current?.({ ...currentRoom, hostId: clientIdRef.current });
+      }
+    } catch (err) {
+      // A concurrent claim can fail the transaction; the next watchdog retries.
+      if (err?.code !== 'failed-precondition' && err?.code !== 'aborted') {
+        console.warn('Host migration attempt failed:', err);
+      }
+    } finally {
+      hostPromotionInFlightRef.current = false;
+    }
+  }
+
+
   async function handleHostRoomAction(data) {
     const currentRoom = roomRef.current;
     if (!currentRoom || !data) return;
 
-    if (data.type === 'JOIN_ROOM') {
+    if (data.type === 'JOIN_ROOM' || data.type === 'REJOIN_ROOM') {
       const player = data.player;
       if (!player?.clientId) return;
+
+      const existing = currentRoom.members?.find((m) => m.clientId === player.clientId);
+      if (existing) {
+        // Reconnecting player reclaims their seat (even mid-game).
+        if (existing.isBot && !String(existing.clientId).startsWith('bot_')) {
+          const members = currentRoom.members.map((m) =>
+            m.clientId === player.clientId
+              ? { ...m, isBot: false, autoBot: false, left: false, lastSeen: Date.now() }
+              : m
+          );
+          let nextState = stateRef.current;
+          if (nextState) {
+            nextState = deepClone(nextState);
+            renameSeatToBot(nextState, currentRoom.seatMap, player.clientId, false);
+          }
+          const nextRoom = {
+            ...currentRoom,
+            members,
+            gameState: nextState,
+            turnDeadline: computeTurnDeadline(nextState, { ...currentRoom, members }),
+          };
+          stateRef.current = nextState;
+          roomRef.current = nextRoom;
+          if (isMounted()) setRoom(nextRoom);
+          persistRoom(nextRoom);
+          armPendingTimeout();
+          armTurnTimeout();
+          scheduleBotsRef.current?.();
+          resolvePendingIfBot(nextRoom, nextState);
+        } else {
+          const members = currentRoom.members.map((m) =>
+            m.clientId === player.clientId ? { ...m, lastSeen: Date.now() } : m
+          );
+          const nextRoom = { ...currentRoom, members };
+          roomRef.current = nextRoom;
+          if (isMounted()) setRoom(nextRoom);
+        }
+        return;
+      }
+
       if (currentRoom.status !== 'LOBBY') {
         pushLastErrorToClient(player.clientId, 'Trận đấu trong phòng này đã bắt đầu!');
         return;
@@ -389,7 +774,6 @@ export function useOnlineRoom() {
         pushLastErrorToClient(player.clientId, 'Phòng đã đủ tối đa 7 người chơi!');
         return;
       }
-      if (currentRoom.members.some((m) => m.clientId === player.clientId)) return;
 
       const fallback = `TaySúng_${Math.floor(10 + Math.random() * 89)}`;
       const cleanName = sanitizeName(player.name, fallback);
@@ -402,6 +786,9 @@ export function useOnlineRoom() {
             name: cleanName,
             isBot: false,
             isHost: false,
+            lastSeen: Date.now(),
+            autoBot: false,
+            left: false,
           },
         ],
       };
@@ -421,20 +808,7 @@ export function useOnlineRoom() {
         return;
       }
       if (currentRoom.status === 'PLAYING') {
-        let changed = false;
-        const members = currentRoom.members.map((m) => {
-          if (m.clientId === data.clientId && !m.isBot) {
-            changed = true;
-            return { ...m, isBot: true };
-          }
-          return m;
-        });
-        if (changed) {
-          const nextRoom = { ...currentRoom, members };
-          publishRoom(nextRoom);
-          persistRoom(nextRoom);
-          scheduleBotsRef.current?.();
-        }
+        convertMemberToBot(currentRoom, data.clientId, { left: true });
       }
       return;
     }
@@ -468,6 +842,7 @@ export function useOnlineRoom() {
   }
 
   function subscribeAsHost(code) {
+    if (hostActionUnsubRef.current) return;
     const unsubActions = subscribeActions(
       code,
       (docs) => {
@@ -500,7 +875,27 @@ export function useOnlineRoom() {
         reportError(formatted.text, formatted.showRules);
       }
     );
+    hostActionUnsubRef.current = unsubActions;
     unsubsRef.current.push(unsubActions);
+  }
+
+  function subscribePresenceFor(code) {
+    const unsubPresence = subscribePresence(
+      code,
+      (map) => {
+        if (roomCodeRef.current !== code) return;
+        presenceRef.current = map || {};
+        presenceSeenRef.current = true;
+        if (isHostRef.current) reconcileRef.current?.();
+      },
+      (err) => {
+        if (presenceErrorReportedRef.current) return;
+        presenceErrorReportedRef.current = true;
+        const formatted = formatFirestoreError(err, 'cập nhật trạng thái kết nối');
+        reportError(formatted.text, formatted.showRules);
+      }
+    );
+    unsubsRef.current.push(unsubPresence);
   }
 
   function subscribeAsGuest(code) {
@@ -528,13 +923,50 @@ export function useOnlineRoom() {
           return;
         }
 
+        // We were promoted to host: ignore our own writes, but step down if a
+        // different client won a host-migration race.
+        if (isHostRef.current) {
+          if (data.hostId && data.hostId !== clientIdRef.current) {
+            isHostRef.current = false;
+            clearBotTimer();
+            clearPendingTimer();
+            clearTurnTimer();
+            try {
+              hostActionUnsubRef.current?.();
+            } catch {
+              // ignore
+            }
+            hostActionUnsubRef.current = null;
+          } else {
+            return;
+          }
+        }
+
+        // A guest may become the authoritative host after the 15s timeout.
+        if (data.hostId === clientIdRef.current) {
+          sawRoomSnapshotRef.current = true;
+          promoteRef.current?.(data);
+          return;
+        }
+
         const firstSnapshot = !sawRoomSnapshotRef.current;
         sawRoomSnapshotRef.current = true;
         roomRef.current = data;
         if (isMounted()) setRoom(data);
 
         const mine = data.members?.find((m) => m.clientId === clientIdRef.current);
-        if (mine) clearJoinTimeout();
+        if (mine) {
+          sawMyselfRef.current = true;
+          clearJoinTimeout();
+        } else if (sawMyselfRef.current && data.status === 'LOBBY') {
+          // The host watchdog removed us from the lobby after a long disconnect.
+          forgetRememberedRoomCode(code);
+          reportError('Bạn đã bị xóa khỏi phòng chờ do mất kết nối quá lâu.');
+          cleanupSubscriptions();
+          resetSessionRefs();
+          if (isMounted()) setRoom(null);
+          return;
+        }
 
         const seq = data.gameEvent?.seq || 0;
         if (firstSnapshot || seq < eventSeqRef.current) {
@@ -556,6 +988,7 @@ export function useOnlineRoom() {
         reportError(formatted.text, formatted.showRules);
       }
     );
+    roomUnsubRef.current = unsubRoom;
     unsubsRef.current.push(unsubRoom);
   }
 
@@ -583,6 +1016,7 @@ export function useOnlineRoom() {
       const roomData = {
         roomCode: code,
         hostId: clientIdRef.current,
+        hostSeenAt: Date.now(),
         status: 'LOBBY',
         members: [
           {
@@ -590,6 +1024,9 @@ export function useOnlineRoom() {
             name,
             isBot: false,
             isHost: true,
+            lastSeen: Date.now(),
+            autoBot: false,
+            left: false,
           },
         ],
         chats: [],
@@ -597,6 +1034,7 @@ export function useOnlineRoom() {
         seatMap: null,
         gameEvent: { seq: 0, events: [] },
         pendingDeadline: null,
+        turnDeadline: null,
         lastError: null,
       };
 
@@ -609,6 +1047,7 @@ export function useOnlineRoom() {
       isHostRef.current = true;
       roomRef.current = roomData;
       subscribeAsHost(code);
+      subscribePresenceFor(code);
       setRoom(roomData);
       return true;
     } catch (err) {
@@ -683,15 +1122,20 @@ export function useOnlineRoom() {
         eventSeqRef.current = existingRoom.gameEvent?.seq || 0;
         lastErrorSeqRef.current = existingRoom.lastError?.seq || 0;
         subscribeAsHost(code);
+        subscribePresenceFor(code);
+        touchHostSeen(code).catch(() => {});
         if (existingRoom.status === 'PLAYING') {
           armPendingTimeout();
+          armTurnTimeout();
           scheduleBotsRef.current?.();
         }
         return true;
       }
 
       lastErrorSeqRef.current = existingRoom.lastError?.seq || 0;
+      sawMyselfRef.current = Boolean(existingMember);
       subscribeAsGuest(code);
+      subscribePresenceFor(code);
 
       if (!existingMember) {
         joinTimeoutRef.current = setTimeout(() => {
@@ -708,6 +1152,18 @@ export function useOnlineRoom() {
 
         await sendActionDoc(code, {
           type: 'JOIN_ROOM',
+          clientId: myId,
+          player: {
+            clientId: myId,
+            name,
+            isBot: false,
+            isHost: false,
+          },
+        });
+      } else if (existingRoom.status === 'PLAYING') {
+        // Reclaim a seat that was auto-converted to a bot while disconnected.
+        await sendActionDoc(code, {
+          type: 'REJOIN_ROOM',
           clientId: myId,
           player: {
             clientId: myId,
@@ -742,12 +1198,60 @@ export function useOnlineRoom() {
     const currentRoom = roomRef.current;
 
     if (code) {
+      sendPresenceBeacon(code, clientIdRef.current, wasHost);
       forgetRememberedRoomCode(code);
       try {
         if (wasHost) {
           await saveChainRef.current.catch(() => {});
           if (currentRoom) {
-            await saveRoom(code, { ...currentRoom, status: 'CLOSED' });
+            const pres = presenceRef.current || {};
+            const freshReal = currentRoom.members.filter(
+              (m) =>
+                !m.isBot &&
+                m.clientId !== clientIdRef.current &&
+                (!pres[m.clientId] || !isPresenceStale(pres[m.clientId].lastSeen))
+            );
+            const nextHostId =
+              freshReal[0]?.clientId || pickNextHostId(currentRoom.members, clientIdRef.current);
+
+            if (nextHostId) {
+              // Hand over host authority instead of killing everyone's match.
+              let nextRoom;
+              if (currentRoom.status === 'PLAYING') {
+                let nextState = stateRef.current
+                  ? deepClone(stateRef.current)
+                  : currentRoom.gameState;
+                if (nextState) {
+                  renameSeatToBot(nextState, currentRoom.seatMap, clientIdRef.current, true);
+                }
+                const members = currentRoom.members.map((m) =>
+                  m.clientId === clientIdRef.current
+                    ? { ...m, isBot: true, autoBot: false, left: true, isHost: false }
+                    : { ...m, isHost: m.clientId === nextHostId }
+                );
+                nextRoom = {
+                  ...currentRoom,
+                  hostId: nextHostId,
+                  hostSeenAt: Date.now(),
+                  members,
+                  gameState: nextState,
+                  turnDeadline: computeTurnDeadline(nextState, { ...currentRoom, members }),
+                };
+              } else {
+                const members = currentRoom.members
+                  .filter((m) => m.clientId !== clientIdRef.current)
+                  .map((m) => ({ ...m, isHost: m.clientId === nextHostId }));
+                nextRoom = {
+                  ...currentRoom,
+                  hostId: nextHostId,
+                  hostSeenAt: Date.now(),
+                  members,
+                };
+              }
+              await saveRoom(code, nextRoom);
+            } else {
+              await saveRoom(code, { ...currentRoom, status: 'CLOSED', hostSeenAt: 0 });
+            }
           }
         } else if (currentRoom?.members?.some((m) => m.clientId === clientIdRef.current)) {
           await sendActionDoc(code, {
@@ -828,9 +1332,10 @@ export function useOnlineRoom() {
     }
 
     try {
-      const seatNames = members.map(
-        (m) => m.name.replace(/\s*\(Bot\)\s*$/i, '').trim() || 'Cao Bồi'
-      );
+      const seatNames = members.map((m) => {
+        const clean = (m.name || '').replace(/\s*\(Bot\)\s*$/i, '').trim() || 'Cao Bồi';
+        return m.isBot ? prefixBotName(clean) : clean;
+      });
       const { state } = createGame({
         playerCount: members.length,
         allBots: true,
@@ -856,16 +1361,19 @@ export function useOnlineRoom() {
       const nextRoom = {
         ...currentRoom,
         status: 'PLAYING',
+        hostSeenAt: Date.now(),
         gameState: state,
         seatMap,
         gameEvent: { seq, events: [] },
         pendingDeadline: computePendingDeadline(state),
+        turnDeadline: computeTurnDeadline(state, { ...currentRoom, members }),
       };
 
       stateRef.current = state;
       eventSeqRef.current = seq;
       publishRoom(nextRoom);
       armPendingTimeout();
+      armTurnTimeout();
       await persistRoom(nextRoom);
       scheduleBotsRef.current?.();
       return true;
@@ -883,14 +1391,17 @@ export function useOnlineRoom() {
     if (!isHostRef.current || !currentRoom) return;
     clearBotTimer();
     clearPendingTimer();
+    clearTurnTimer();
     clearError();
     const nextRoom = {
       ...currentRoom,
       status: 'LOBBY',
+      hostSeenAt: Date.now(),
       gameState: null,
       seatMap: null,
       gameEvent: { seq: 0, events: [] },
       pendingDeadline: null,
+      turnDeadline: null,
     };
     stateRef.current = null;
     eventSeqRef.current = 0;
@@ -979,6 +1490,76 @@ export function useOnlineRoom() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const presenceRoomCode = room?.roomCode || '';
+
+  // 5s heartbeat: presence doc + host liveness timestamp.
+  useEffect(() => {
+    if (!presenceRoomCode) return undefined;
+    let stopped = false;
+
+    const beat = async () => {
+      if (stopped || !isMounted() || roomCodeRef.current !== presenceRoomCode) return;
+      const self = roomRef.current?.members?.find(
+        (m) => m.clientId === clientIdRef.current
+      );
+      try {
+        await writePresence(presenceRoomCode, clientIdRef.current, {
+          name: self?.name || '',
+        });
+        await touchMemberSeen(presenceRoomCode, clientIdRef.current);
+        if (isHostRef.current) {
+          await touchHostSeen(presenceRoomCode);
+        }
+      } catch (err) {
+        if (presenceErrorReportedRef.current) return;
+        presenceErrorReportedRef.current = true;
+        const formatted = formatFirestoreError(err, 'cập nhật trạng thái kết nối');
+        reportError(formatted.text, formatted.showRules);
+      }
+    };
+
+    beat();
+    heartbeatTimerRef.current = setInterval(beat, HEARTBEAT_MS);
+
+    const onUnload = () => {
+      sendPresenceBeacon(presenceRoomCode, clientIdRef.current, isHostRef.current);
+    };
+    window.addEventListener('beforeunload', onUnload);
+    window.addEventListener('pagehide', onUnload);
+
+    return () => {
+      stopped = true;
+      if (heartbeatTimerRef.current) {
+        clearInterval(heartbeatTimerRef.current);
+        heartbeatTimerRef.current = null;
+      }
+      window.removeEventListener('beforeunload', onUnload);
+      window.removeEventListener('pagehide', onUnload);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [presenceRoomCode]);
+
+  // 3s watchdog: auto-bot/remove stale humans (host) or claim a dead host.
+  useEffect(() => {
+    if (!presenceRoomCode) return undefined;
+    watchdogTimerRef.current = setInterval(() => {
+      if (!isMounted() || roomCodeRef.current !== presenceRoomCode) return;
+      if (isHostRef.current) {
+        reconcileRef.current?.();
+      } else {
+        maybeClaimHost();
+      }
+    }, WATCHDOG_MS);
+
+    return () => {
+      if (watchdogTimerRef.current) {
+        clearInterval(watchdogTimerRef.current);
+        watchdogTimerRef.current = null;
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [presenceRoomCode]);
 
   const me = room?.members?.find((m) => m.clientId === clientIdRef.current) || null;
   const isHost = Boolean(room && room.hostId === clientIdRef.current);

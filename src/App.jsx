@@ -4,11 +4,13 @@ import {
   CARD_NAMES,
   CHARACTERS,
   PHASES,
+  ROLE_META,
 } from './engine/constants.js';
 import { shuffleArray } from './engine/deck.js';
 import { getAlivePlayers, getValidTargetsForCard } from './engine/distance.js';
 import { LocalGameTransport } from './engine/network/transport.js';
 import { getDefaultPendingAction, getPendingSignature } from './engine/pendingDefaults.js';
+import { getAutoTurnActions } from './engine/turnDefaults.js';
 import { soundEngine } from './audio/soundEffects.js';
 import { CenterTable } from './components/CenterTable.jsx';
 import {
@@ -19,10 +21,64 @@ import {
   RulesEncyclopediaModal,
   SetupModal,
 } from './components/Modals.jsx';
+import { OrientationGate } from './components/OrientationGate.jsx';
 import { PlayerControlArea } from './components/PlayerControlArea.jsx';
 import { PlayerSeat } from './components/PlayerSeat.jsx';
+import { BulletIcon, RoleEmblem } from './components/WesternIcons.jsx';
 import { LandingScreen, OnlineChatPanel, WaitingRoom } from './components/OnlineLobby.jsx';
 import { useOnlineRoom } from './online/useOnlineRoom.js';
+
+function useMediaQuery(query) {
+  const getMatch = () => {
+    try {
+      return window.matchMedia(query).matches;
+    } catch {
+      return false;
+    }
+  };
+  const [matches, setMatches] = useState(getMatch);
+  useEffect(() => {
+    let mq;
+    try {
+      mq = window.matchMedia(query);
+    } catch {
+      return undefined;
+    }
+    const onChange = (e) => setMatches(e.matches);
+    setMatches(mq.matches);
+    if (mq.addEventListener) mq.addEventListener('change', onChange);
+    else mq.addListener?.(onChange);
+    return () => {
+      if (mq.removeEventListener) mq.removeEventListener('change', onChange);
+      else mq.removeListener?.(onChange);
+    };
+  }, [query]);
+  return matches;
+}
+
+async function copyTextToClipboard(text) {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // fall through to legacy copy
+  }
+  try {
+    const tempInput = document.createElement('textarea');
+    tempInput.value = text;
+    tempInput.style.position = 'fixed';
+    tempInput.style.opacity = '0';
+    document.body.appendChild(tempInput);
+    tempInput.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(tempInput);
+    return ok;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Compute clockwise seat coordinates (in percentages) anchored with viewer at bottom (90 deg).
@@ -66,11 +122,14 @@ function persistPlayerName(name) {
   }
 }
 
-const REACTION_TIMEOUT_SEC = 20;
+const REACTION_TIMEOUT_SEC = 12;
+const TURN_TIMEOUT_SEC = 30;
+const TURN_TIMEOUT_MS = TURN_TIMEOUT_SEC * 1000;
 
 export default function App() {
   const online = useOnlineRoom();
   const transportRef = useRef(null);
+  const isMobileLandscape = useMediaQuery('(orientation: landscape) and (max-height: 520px)');
 
   // 'lobby' = online landing, 'offline' = local game session
   const [mode, setMode] = useState('lobby');
@@ -91,6 +150,9 @@ export default function App() {
   const [multiSelectIds, setMultiSelectIds] = useState([]);
   const [uiError, setUiError] = useState('');
   const [pendingSeconds, setPendingSeconds] = useState(REACTION_TIMEOUT_SEC);
+  const [turnSeconds, setTurnSeconds] = useState(null);
+  const [mobilePreviewCard, setMobilePreviewCard] = useState(null);
+  const [copiedInvite, setCopiedInvite] = useState(false);
 
   // Audio & VFX states
   const [muted, setMuted] = useState(() => {
@@ -117,6 +179,7 @@ export default function App() {
   const lastOnlineEventIdRef = useRef(null);
   const autoFiredPendingRef = useRef({ key: null });
   const dispatchRef = useRef(null);
+  const viewRef = useRef(null);
 
   useEffect(() => {
     soundEngine.setMuted(muted);
@@ -332,6 +395,17 @@ export default function App() {
     [view, viewerId]
   );
 
+  viewRef.current = view;
+
+  // Keep the game shell locked to the viewport so browser zoom / 125% DPI
+  // cannot create a page-level scrollbar.
+  useEffect(() => {
+    const root = document.documentElement;
+    if (screen === 'game') root.classList.add('game-no-scroll');
+    else root.classList.remove('game-no-scroll');
+    return () => root.classList.remove('game-no-scroll');
+  }, [screen]);
+
   const seatPositions = useMemo(() => {
     if (!view?.players || !viewerId) return new Map();
     const map = getSeatPositions(view.players, viewerId);
@@ -352,8 +426,49 @@ export default function App() {
     setTracers([]);
     setShowChat(false);
     setPendingSeconds(REACTION_TIMEOUT_SEC);
+    setTurnSeconds(null);
+    setMobilePreviewCard(null);
     autoFiredPendingRef.current = { key: null };
   }, [activeGameId, viewerId]);
+
+  // Main-turn countdown is driven by the authoritative Firestore deadline.
+  // Offline games use the same local deadline so AFK turns cannot wait forever.
+  const activeTurnOwner = view?.players?.find((p) => p.id === view.currentTurnPlayerId);
+  const activeActorHuman = Boolean(
+    activeTurnOwner &&
+      (isOnlineSession
+        ? onlineRoom?.members?.find((m) => m.clientId === onlineRoom?.seatMap?.[activeTurnOwner.id])?.isBot !== true
+        : activeTurnOwner.isHuman)
+  );
+  const mainTurn =
+    Boolean(view && !view.pending && view.phase !== PHASES.GAME_OVER);
+  const turnDeadline = Number(onlineRoom?.turnDeadline);
+  useEffect(() => {
+    if (!mainTurn) {
+      setTurnSeconds(null);
+      return undefined;
+    }
+    const target = Number.isFinite(turnDeadline) && turnDeadline > Date.now()
+      ? turnDeadline
+      : Date.now() + TURN_TIMEOUT_MS;
+    const tick = () =>
+      setTurnSeconds(Math.max(0, Math.ceil((target - Date.now()) / 1000)));
+    tick();
+    const id = setInterval(tick, 250);
+    const timeout = setTimeout(() => {
+      if (isOnlineSession || !activeActorHuman) return;
+      const latest = viewRef.current;
+      const actor = latest?.currentTurnPlayerId;
+      if (!latest || latest.pending || !actor) return;
+      for (const action of getAutoTurnActions(latest, actor)) {
+        dispatchRef.current?.(action);
+      }
+    }, Math.max(0, target - Date.now()) + 80);
+    return () => {
+      clearInterval(id);
+      clearTimeout(timeout);
+    };
+  }, [mainTurn, activeActorHuman, turnDeadline, activeGameId, view?.turnNumber, isOnlineSession]);
 
   const dispatch = (action) => {
     if (isOnlineSession) {
@@ -371,7 +486,7 @@ export default function App() {
   };
   dispatchRef.current = dispatch;
 
-  // 20-second reaction countdown for human pending prompts (offline + online).
+  // 12-second reaction countdown for human pending prompts (offline + online).
   const humanPending =
     Boolean(view?.pending && humanPlayer && view.pending.playerId === humanPlayer.id) &&
     view?.phase !== PHASES.GAME_OVER;
@@ -530,6 +645,26 @@ export default function App() {
       playerId: humanPlayer.id,
       payload: { cardId: card.id, asBang },
     });
+  };
+
+  const handleMobileCardTap = (card, check) => {
+    if (!card) return;
+    // First tap only previews the card. A second tap uses it, while targeted
+    // cards still enter target-selection mode rather than firing accidentally.
+    if (mobilePreviewCard?.id !== card.id) {
+      setMobilePreviewCard(card);
+      return;
+    }
+    if (check?.playable) {
+      setMobilePreviewCard(null);
+      handleCardClick(card, check);
+    }
+  };
+
+  const handleUseMobilePreview = (card, check) => {
+    if (!card || !check?.playable) return;
+    setMobilePreviewCard(null);
+    handleCardClick(card, check);
   };
 
   const handleHoverCard = (card, check) => {
@@ -737,32 +872,65 @@ export default function App() {
   const gameError = isOnlineSession ? '' : uiError;
   const onlineChats = onlineRoom?.chats || [];
 
+  const inviteUrl = isOnlineSession
+    ? `${window.location.href.split('?')[0].split('#')[0]}?room=${onlineRoom.roomCode}`
+    : '';
+  const copyInvite = async () => {
+    if (!inviteUrl) return;
+    const ok = await copyTextToClipboard(inviteUrl);
+    setCopiedInvite(ok);
+    setTimeout(() => setCopiedInvite(false), 1800);
+  };
+
   return (
-    <div className={`min-h-screen wood-surface flex flex-col justify-between ${shaking ? 'animate-shake' : ''}`}>
+    <div className={`h-[100dvh] max-h-[100dvh] overflow-hidden wood-surface flex flex-col ${shaking ? 'animate-shake' : ''}`}>
+      <OrientationGate />
       {/* Top Bar */}
-      <header className="w-full border-b border-amber-800/60 bg-[#150b05]/90 backdrop-blur-md px-3 sm:px-6 py-2.5 sticky top-0 z-30">
+      <header className="w-full h-[36px] shrink-0 border-b border-amber-800/60 bg-[#150b05]/95 backdrop-blur-md px-2 sm:px-4 py-1 z-30">
         <div className="max-w-[1360px] mx-auto flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-3">
-            <div className="px-2.5 py-1 rounded-lg bg-gradient-to-b from-amber-500 to-amber-700 text-stone-950 font-western text-lg sm:text-xl shadow border border-amber-200">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <div className="hidden sm:block px-2 py-0.5 rounded-md bg-gradient-to-b from-amber-500 to-amber-700 text-stone-950 font-western text-sm shadow border border-amber-200">
               BANG!
             </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-1.5 text-xs sm:text-sm font-display font-bold text-amber-200">
-                <span>Cao Bồi Miền Tây • {view.playerCount} Người Chơi</span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1 text-[clamp(9px,1.5vh,12px)] font-display font-bold text-amber-200">
+                <span className="truncate">Cao Bồi Miền Tây • {view.playerCount} Người</span>
                 {isOnlineSession && (
-                  <span className="px-2 py-0.5 rounded-full bg-emerald-950/85 border border-emerald-500/60 text-[10px] font-sans font-bold text-emerald-200">
-                    🌐 Phòng {onlineRoom.roomCode}
-                    {online.isHost ? ' • Chủ phòng' : ''}
+                  <span className="px-1.5 py-0.5 rounded-full bg-emerald-950/85 border border-emerald-500/60 text-[9px] font-sans font-bold text-emerald-200">
+                    🌐 {onlineRoom.roomCode} · {online.isHost ? 'Host' : 'Guest'}
                   </span>
                 )}
               </div>
-              <div className="text-[11px] text-amber-200/70">
+              <div className="hidden sm:block text-[9px] text-amber-200/70">
                 Lượt #{view.turnNumber} • Còn sống: <b>{aliveCount}/{view.playerCount}</b>
               </div>
             </div>
+            <div className="hidden sm:flex items-center gap-1 text-[10px] text-amber-100/90">
+              <RoleEmblem role={humanPlayer.role} className="w-3.5 h-3.5" />
+              <span>{humanPlayer.hp}/{humanPlayer.maxHp} HP</span>
+            </div>
+            <div className="sm:hidden flex items-center gap-1 text-[9px] text-amber-100/90 shrink-0">
+              <span>{humanPlayer.role || '—'}</span>
+              <span className="text-emerald-300">♥{humanPlayer.hp}</span>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1">
+            {isOnlineSession && (
+              <button type="button" onClick={copyInvite}
+                className="min-h-[28px] px-1.5 rounded border border-amber-700/70 bg-stone-900 text-[9px] font-bold text-amber-200 cursor-pointer">
+                {copiedInvite ? '✅ Đã chép' : '🔗 Mời'}
+              </button>
+            )}
+            <span className={`hidden sm:inline-flex px-1.5 py-0.5 rounded border text-[9px] font-bold ${online.dbReady ? 'border-emerald-600/60 text-emerald-300' : 'border-rose-600/60 text-rose-300'}`}>
+              {online.dbReady ? '● Firebase' : '○ Offline'}
+            </span>
+            <span className={`px-1.5 py-0.5 rounded border font-bold tabular-nums text-[clamp(10px,1.7vh,13px)] ${
+              humanPending ? 'border-rose-400 bg-rose-950 text-rose-200' : 'border-amber-600/60 bg-stone-900 text-amber-200'
+            }`}>
+              {humanPending ? `⚡ ${pendingSeconds}s` : mainTurn ? `⏱ ${turnSeconds ?? TURN_TIMEOUT_SEC}s` : '—'}
+            </span>
+          <div className="hidden sm:flex flex-wrap items-center gap-2">
             {/* Bot Speed Control */}
             {(!isOnlineSession || online.isHost) && (
               <div className="hidden sm:flex items-center gap-1 bg-stone-900/90 border border-amber-800/60 rounded-lg px-2 py-1 text-[11px]">
@@ -847,6 +1015,7 @@ export default function App() {
               </>
             )}
           </div>
+          </div>
         </div>
       </header>
 
@@ -892,9 +1061,9 @@ export default function App() {
       )}
 
       {/* Main Circular Table Arena */}
-      <main className="flex-1 w-full max-w-[1360px] mx-auto px-2 sm:px-4 py-2 flex flex-col items-center justify-center">
+      <main className="flex-1 min-h-0 w-full max-w-[1500px] mx-auto px-1 sm:px-3 py-1 flex flex-col items-center justify-center overflow-hidden">
         {/* Desktop/Tablet Circular Table */}
-        <div className="hidden md:flex relative w-full max-w-[1260px] h-[680px] lg:h-[730px] rounded-[48%] saloon-table items-center justify-center my-4">
+        <div className="hidden md:flex relative w-full max-w-[1460px] h-full max-h-[56dvh] rounded-[48%] saloon-table items-center justify-center">
           {/* Decorative inner brass table ring */}
           <div className="pointer-events-none absolute inset-6 rounded-[46%] border border-amber-500/20" />
 
@@ -958,27 +1127,40 @@ export default function App() {
         </div>
 
         {/* Mobile Responsive Fallback Layout (< md) */}
-        <div className="md:hidden w-full flex flex-col items-center gap-3 py-2">
-          <div className="grid grid-cols-2 gap-2 w-full">
-            {view.players.map((p) => (
-              <div key={p.id} className="relative flex justify-center">
-                <div className="w-full [&>div]:static [&>div]:translate-x-0 [&>div]:translate-y-0 [&>div]:w-full">
-                  <PlayerSeat
-                    player={p}
-                    allPlayers={view.players}
-                    viewerId={viewerId}
-                    isCurrentTurn={view.currentTurnPlayerId === p.id && !view.pending}
-                    isPendingResponder={view.pending?.playerId === p.id}
-                    targetingInfo={targetingInfo}
-                    vfxPopups={vfxByPlayer[p.id] || []}
-                    onSelectTarget={handleSelectTarget}
-                    onInspectCharacter={setInspectedChar}
-                    positionStyle={{}}
-                  />
-                </div>
-              </div>
+        <div className="md:hidden w-full h-full min-h-0 flex flex-col items-center gap-1 py-0 overflow-hidden">
+          <div className={`w-full shrink-0 px-2 py-0.5 rounded border text-[clamp(9px,2.7vh,12px)] font-semibold truncate ${
+            humanPending
+              ? 'bg-rose-950/90 border-rose-400 text-rose-100'
+              : mainTurn
+                ? 'bg-amber-950/90 border-amber-500 text-amber-100'
+                : 'bg-stone-900/90 border-amber-800/70 text-amber-200'
+          }`}>
+            {humanPending
+              ? `⚡ Đang chờ phản hồi — ${pendingSeconds}s`
+              : mainTurn
+                ? `🤠 Lượt của ${activeTurnOwner?.name || 'bạn'} — ${turnSeconds ?? TURN_TIMEOUT_SEC}s`
+                : `⏳ Đang đến lượt ${activeTurnOwner?.name || 'đối thủ'}`}
+          </div>
+          <div className="mobile-opponents w-full h-[20dvh] min-h-0 flex items-start gap-1.5 overflow-x-auto overflow-y-hidden px-1 pb-1">
+            {view.players.filter((p) => p.id !== viewerId).map((p) => (
+              <PlayerSeat
+                key={p.id}
+                player={p}
+                allPlayers={view.players}
+                viewerId={viewerId}
+                compact
+                inline
+                isCurrentTurn={view.currentTurnPlayerId === p.id && !view.pending}
+                isPendingResponder={view.pending?.playerId === p.id}
+                targetingInfo={targetingInfo}
+                vfxPopups={vfxByPlayer[p.id] || []}
+                onSelectTarget={handleSelectTarget}
+                onInspectCharacter={setInspectedChar}
+                positionStyle={{}}
+              />
             ))}
           </div>
+          <div className="w-full flex-1 min-h-0 flex items-center justify-center px-1 overflow-hidden">
           <CenterTable
             deckCount={view.deckCount}
             discardCount={view.discardCount}
@@ -988,6 +1170,7 @@ export default function App() {
             actionLog={view.actionLog}
             players={view.players}
           />
+          </div>
         </div>
       </main>
 
@@ -1016,6 +1199,11 @@ export default function App() {
         }}
         onInspectCharacter={setInspectedChar}
         errorMsg={gameError}
+        mobile={isMobileLandscape}
+        previewCard={mobilePreviewCard}
+        onMobileCardTap={handleMobileCardTap}
+        onUsePreview={handleUseMobilePreview}
+        hideStatusBanner={isMobileLandscape}
       />
 
       {/* Floating Online Chat Dock */}

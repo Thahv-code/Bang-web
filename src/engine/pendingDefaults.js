@@ -1,5 +1,5 @@
 /**
- * Deterministic default choices used when a reaction prompt times out (20s).
+ * Deterministic default choices used when a reaction prompt times out (12s).
  * The same mapping mirrors what the reaction modal shows as a safe fallback.
  */
 import {

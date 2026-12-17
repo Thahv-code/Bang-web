@@ -151,3 +151,77 @@
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(212, 161, 62, 0.85);
 }
+
+/* -------------------------------------------------------------------------- */
+/* Game screen: lock viewport (no page scrollbars at 125% desktop / mobile)   */
+/* -------------------------------------------------------------------------- */
+html.game-no-scroll,
+html.game-no-scroll body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Mobile landscape: horizontal snap hand + swipeable opponent row */
+.mobile-hand-scroll {
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+  scroll-padding-inline: 12px;
+}
+.mobile-hand-scroll > * {
+  scroll-snap-align: center;
+}
+.mobile-opponents {
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+}
+.mobile-opponents > * {
+  scroll-snap-align: center;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Portrait phone gate (coarse pointer only, desktop is never blocked)        */
+/* -------------------------------------------------------------------------- */
+.orientation-gate {
+  display: none;
+}
+@media (pointer: coarse) and (orientation: portrait) {
+  html,
+  body {
+    overflow: hidden;
+  }
+  .orientation-gate {
+    display: flex !important;
+  }
+}
+
+/* Compact pending-action panels inside short landscape phone screens */
+.pending-modal-panel {
+  max-height: 96dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .pending-modal-panel {
+    max-height: 94dvh;
+    padding: 0.65rem 0.75rem;
+  }
+  .pending-modal-panel h3 {
+    font-size: 1rem;
+  }
+  .pending-modal-panel p {
+    font-size: 0.6875rem;
+  }
+  .pending-modal-cards {
+    max-height: 46dvh;
+    overflow-y: auto;
+  }
+}

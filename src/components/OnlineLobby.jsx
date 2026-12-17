@@ -56,7 +56,7 @@ function LobbyTopBar({
           </div>
           <div className="hidden sm:block leading-tight">
             <div className="text-xs font-display font-bold text-amber-200">
-              Cao Bồi Miền Tây
+              Cao Bằng Miền Tây
             </div>
             <div className="text-[10px] text-amber-200/65">Spaghetti Western Card Game</div>
           </div>
@@ -197,11 +197,10 @@ export function LandingScreen({
                 BANG!
               </h1>
               <p className="mt-2 font-display text-base sm:text-lg text-amber-100 font-bold">
-                Huyền Thoại Cao Bồi Miền Tây
+                Legendary Wild West Card Game
               </p>
               <p className="mt-2 text-sm text-amber-100/75 leading-relaxed max-w-lg">
                 Tạo phòng trực tuyến, gửi link mời bạn bè hoặc thêm AI Bots để đủ 4–7 tay súng.
-                Toàn bộ luật chuẩn BANG!, 80 lá bài, 16 nhân vật và âm thanh súng đạn Viễn Tây.
               </p>
             </div>
 
@@ -296,7 +295,7 @@ export function LandingScreen({
               <div className="bg-amber-950/10 p-3.5 rounded-xl border border-amber-900/30 flex flex-col justify-between gap-3">
                 <div>
                   <h3 className="font-display font-bold text-sm sm:text-base text-[#3b1c06]">
-                    🤠 Tạo Phòng Online Mới
+                    TẠO PHÒNG MỚI
                   </h3>
                   <p className="text-[11.5px] text-[#5c3416] mt-1 leading-snug">
                     Khởi tạo phòng trên máy chủ, lấy mã 4 ký tự và link mời bạn bè.
@@ -308,7 +307,7 @@ export function LandingScreen({
                   onClick={handleCreate}
                   className="w-full py-2.5 rounded-xl bg-gradient-to-b from-amber-600 to-amber-800 hover:from-amber-500 hover:to-amber-700 disabled:opacity-50 text-amber-50 font-display font-bold text-xs sm:text-sm shadow-lg border border-amber-300/50 transition-all cursor-pointer"
                 >
-                  {busy ? '⏳ Đang xử lý...' : '➕ Tạo Phòng Trực Tuyến'}
+                  {busy ? '⏳ Đang xử lý...' : '➕ Create Room'}
                 </button>
               </div>
 
@@ -319,7 +318,7 @@ export function LandingScreen({
               >
                 <div>
                   <h3 className="font-display font-bold text-sm sm:text-base text-[#3b1c06]">
-                    🔗 Vào Phòng Bằng Mã
+                    VÀO PHÒNG BẰNG MÃ
                   </h3>
                   <p className="text-[11.5px] text-[#5c3416] mt-1 leading-snug">
                     Nhập mã phòng 4 ký tự do chủ phòng gửi cho bạn:
@@ -352,7 +351,7 @@ export function LandingScreen({
                 disabled={busy}
                 className="w-full py-2.5 rounded-xl bg-gradient-to-b from-[#6b3410] to-[#4a220a] hover:from-[#7d3f16] hover:to-[#5a2a0d] text-amber-100 font-display font-bold text-xs sm:text-sm shadow border border-amber-500/40 transition-all cursor-pointer"
               >
-                ⚡ Chơi Offline Với AI Bots (Không cần mạng)
+                ⚡ CHƠi OFFLINE VỚI AI BOTS
               </button>
               <p className="text-[10.5px] text-[#5c3416]/85">
                 Chế độ offline có đầy đủ 4–7 người, chọn vai trò, chia 2 nhân vật chọn 1 và 16 nhân vật.
@@ -583,7 +582,7 @@ export function WaitingRoom({
                     disabled={count >= 7}
                     className="px-3.5 py-2.5 rounded-xl bg-sky-800 hover:bg-sky-700 disabled:opacity-45 text-white font-bold text-xs border border-sky-400/50 transition cursor-pointer"
                   >
-                    🤖 + Thêm AI Bot
+                    ➕ Thêm Bot
                   </button>
                   <button
                     type="button"
@@ -591,7 +590,7 @@ export function WaitingRoom({
                     disabled={botCount === 0}
                     className="px-3.5 py-2.5 rounded-xl bg-stone-700 hover:bg-stone-600 disabled:opacity-45 text-stone-100 font-bold text-xs border border-stone-500/50 transition cursor-pointer"
                   >
-                    ➖ Bớt Bot
+                    ➖ Xóa Bot
                   </button>
                 </>
               )}
@@ -606,7 +605,7 @@ export function WaitingRoom({
               <div className="rounded-2xl bg-black/30 border border-amber-800/50 p-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                   <span className="font-display font-bold text-sm text-amber-200">
-                    🎯 Cơ Cấu Vai Trò ({count}/7 tay súng)
+                    🎯 Vai Trò ({count}/7 tay súng)
                   </span>
                   <span className="text-[11px] font-semibold text-amber-300/85">
                     {count < 4
@@ -714,7 +713,7 @@ export function WaitingRoom({
                     onClick={onStartMatch}
                     className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-red-900 via-amber-700 to-red-900 disabled:opacity-45 hover:from-red-800 hover:via-amber-600 hover:to-red-800 text-amber-50 font-western text-lg tracking-wide shadow-xl border border-amber-400/60 transition-all cursor-pointer"
                   >
-                    🔫 BẮT ĐẦU VÁN ĐẤU
+                    START GAME
                   </button>
                   {!canStart && (
                     <p className="text-center text-[11px] text-amber-200/65">

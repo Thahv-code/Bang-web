@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import {
   ACTION_TYPES,
   CARD_META,
@@ -305,7 +305,7 @@ export function PendingActionModal({ view, humanPlayer, onDispatch }) {
 
     return (
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-        <div className="w-full max-w-xl rounded-2xl border-2 border-rose-500 bg-gradient-to-b from-[#33130d] to-[#170906] p-5 shadow-2xl">
+        <div className="w-full max-w-xl rounded-2xl border-2 border-rose-500 bg-gradient-to-b from-[#33130d] to-[#170906] p-5 shadow-2xl pending-modal-panel">
           <h3 className="font-western text-xl sm:text-2xl text-rose-300 text-center">
             {title}
           </h3>
@@ -316,7 +316,7 @@ export function PendingActionModal({ view, humanPlayer, onDispatch }) {
               <div className="text-xs text-amber-300 text-center mb-2 font-semibold">
                 Chọn lá bài trên tay để phản ứng:
               </div>
-              <div className="flex flex-wrap justify-center gap-2.5 max-h-60 overflow-y-auto py-2">
+              <div className="pending-modal-cards flex flex-wrap justify-center gap-2.5 max-h-60 overflow-y-auto py-2">
                 {validCards.map((c) => (
                   <PlayingCard
                     key={c.id}
@@ -364,14 +364,14 @@ export function PendingActionModal({ view, humanPlayer, onDispatch }) {
   if (pending.type === PENDING_TYPES.GENERAL_STORE_PICK) {
     return (
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-        <div className="w-full max-w-2xl rounded-2xl border-2 border-amber-500 bg-gradient-to-b from-[#2b180c] to-[#170c06] p-5 shadow-2xl">
+        <div className="w-full max-w-2xl rounded-2xl border-2 border-amber-500 bg-gradient-to-b from-[#2b180c] to-[#170c06] p-5 shadow-2xl pending-modal-panel">
           <h3 className="font-western text-xl text-amber-300 text-center">
             🏪 GENERAL STORE
           </h3>
           <p className="text-xs sm:text-sm text-amber-100/85 text-center mt-1 mb-4">
             Chọn lấy 1 lá bài từ quầy hàng đưa lên tay bạn:
           </p>
-          <div className="flex flex-wrap justify-center gap-3">
+          <div className="pending-modal-cards flex flex-wrap justify-center gap-3">
             {pending.pool.map((c) => (
               <PlayingCard
                 key={c.id}
@@ -407,14 +407,14 @@ export function PendingActionModal({ view, humanPlayer, onDispatch }) {
 
     return (
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-        <div className="w-full max-w-xl rounded-2xl border-2 border-sky-500 bg-gradient-to-b from-[#261a10] to-[#140b06] p-5 shadow-2xl">
+        <div className="w-full max-w-xl rounded-2xl border-2 border-sky-500 bg-gradient-to-b from-[#261a10] to-[#140b06] p-5 shadow-2xl pending-modal-panel">
           <h3 className="font-western text-xl text-amber-300 text-center">
             🧭 KỸ NĂNG KIT CARLSON
           </h3>
           <p className="text-xs sm:text-sm text-amber-100/85 text-center mt-1 mb-4">
             Xem 3 lá trên cùng chồng bài. Chọn <b>2 lá</b> giữ lên tay (lá còn lại trả lên đỉnh chồng bài):
           </p>
-          <div className="flex flex-wrap justify-center gap-3 mb-4">
+          <div className="pending-modal-cards flex flex-wrap justify-center gap-3 mb-4">
             {pending.cards.map((c) => {
               const isPicked = kitPicked.includes(c.id);
               return (
@@ -458,7 +458,7 @@ export function PendingActionModal({ view, humanPlayer, onDispatch }) {
     if (pending.mode === 'jesse') {
       return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-          <div className="w-full max-w-lg rounded-2xl border-2 border-amber-500 bg-gradient-to-b from-[#2b180c] to-[#170c06] p-5 shadow-2xl">
+          <div className="w-full max-w-lg rounded-2xl border-2 border-amber-500 bg-gradient-to-b from-[#2b180c] to-[#170c06] p-5 shadow-2xl pending-modal-panel">
             <h3 className="font-western text-xl text-amber-300 text-center">
               🕵️ KỸ NĂNG JESSE JONES
             </h3>
@@ -512,7 +512,7 @@ export function PendingActionModal({ view, humanPlayer, onDispatch }) {
     if (pending.mode === 'pedro') {
       return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-2xl border-2 border-amber-500 bg-gradient-to-b from-[#2b180c] to-[#170c06] p-5 shadow-2xl text-center">
+          <div className="w-full max-w-md rounded-2xl border-2 border-amber-500 bg-gradient-to-b from-[#2b180c] to-[#170c06] p-5 shadow-2xl text-center pending-modal-panel">
             <h3 className="font-western text-xl text-amber-300">
               ⚰️ KỸ NĂNG PEDRO RAMIREZ
             </h3>
@@ -560,7 +560,7 @@ export function PendingActionModal({ view, humanPlayer, onDispatch }) {
   if (pending.type === PENDING_TYPES.LUCKY_DUKE_CHECK) {
     return (
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-        <div className="w-full max-w-lg rounded-2xl border-2 border-emerald-500 bg-gradient-to-b from-[#1f291c] to-[#11150f] p-5 shadow-2xl text-center">
+        <div className="w-full max-w-lg rounded-2xl border-2 border-emerald-500 bg-gradient-to-b from-[#1f291c] to-[#11150f] p-5 shadow-2xl text-center pending-modal-panel">
           <h3 className="font-western text-xl text-emerald-300">
             🍀 LUCKY DUKE — RÚT KIỂM TRA ({pending.reason})
           </h3>
@@ -605,7 +605,7 @@ export function PendingActionModal({ view, humanPlayer, onDispatch }) {
     const isPanic = pending.cardEffect === CARD_NAMES.PANIC;
     return (
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-        <div className="w-full max-w-xl rounded-2xl border-2 border-amber-500 bg-gradient-to-b from-[#2b180c] to-[#170c06] p-5 shadow-2xl">
+        <div className="w-full max-w-xl rounded-2xl border-2 border-amber-500 bg-gradient-to-b from-[#2b180c] to-[#170c06] p-5 shadow-2xl pending-modal-panel">
           <h3 className="font-western text-xl text-amber-300 text-center">
             {isPanic ? '🤏 PANIC! — CHỌN BÀI CƯỚP' : '💣 CAT BALOU — CHỌN BÀI PHÁ'}
           </h3>
@@ -613,7 +613,7 @@ export function PendingActionModal({ view, humanPlayer, onDispatch }) {
             Chọn lấy/phá 1 lá bài của <b>{targetName}</b>:
           </p>
 
-          <div className="flex flex-wrap justify-center gap-3">
+          <div className="pending-modal-cards flex flex-wrap justify-center gap-3">
             {pending.allowHand && (
               <button
                 type="button"
