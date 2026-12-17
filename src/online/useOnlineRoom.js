@@ -24,12 +24,10 @@ import {
   HEARTBEAT_MS,
   STALE_TIMEOUT_MS,
   WATCHDOG_MS,
-  findSeatForMember,
   isPresenceStale,
   pickNextHostId,
   prefixBotName,
   renameSeatToBot,
-  stripBotPrefix,
 } from './presence.js';
 import {
   claimHostIfStale,
@@ -44,14 +42,11 @@ import {
   rememberRoomCode,
   saveRoom,
   sendActionDoc,
-  sendPresenceBeacon,
   shouldAutoRejoin,
   subscribeActions,
   subscribePresence,
   subscribeRoom,
-  touchHostSeen,
-  touchMemberSeen,
-  updateRoomFields,
+  removePresence,
   writePresence,
 } from './roomService.js';
 
@@ -100,6 +95,7 @@ export function useOnlineRoom() {
   const watchdogTimerRef = useRef(null);
   const presenceRef = useRef({});
   const presenceSeenRef = useRef(false);
+  const presenceUnavailableRef = useRef(false);
   const presenceErrorReportedRef = useRef(false);
   const roomUnsubRef = useRef(null);
   const hostActionUnsubRef = useRef(false);
@@ -228,6 +224,7 @@ export function useOnlineRoom() {
     sawMyselfRef.current = false;
     presenceRef.current = {};
     presenceSeenRef.current = false;
+    presenceUnavailableRef.current = false;
     presenceErrorReportedRef.current = false;
     clearPendingTimer();
     clearTurnTimer();
@@ -560,7 +557,12 @@ export function useOnlineRoom() {
    */
   function reconcileMembersWithPresence() {
     const currentRoom = roomRef.current;
-    if (!isHostRef.current || !currentRoom || currentRoom.status === 'CLOSED') return;
+    if (
+      !isHostRef.current ||
+      !currentRoom ||
+      currentRoom.status === 'CLOSED' ||
+      presenceUnavailableRef.current
+    ) return;
 
     const presence = presenceRef.current || {};
     const now = Date.now();
@@ -579,9 +581,9 @@ export function useOnlineRoom() {
 
       const presenceEntry = presence[member.clientId];
       const rawLastSeen = presenceEntry?.lastSeen ?? member.lastSeen;
-      // A member heartbeat mirror is enough while the presence snapshot is
-      // catching up; only completely unknown timestamps are left untouched.
-      if (!presenceEntry && !member.lastSeen) {
+      // With RTDB, a missing node means onDisconnect removed the player.
+      // Keep a short grace period for a just-joined member before takeover.
+      if (presenceSeenRef.current && !presenceEntry && now - (Number(member.lastSeen) || now) <= STALE_TIMEOUT_MS) {
         members.push(member);
         continue;
       }
@@ -668,7 +670,6 @@ export function useOnlineRoom() {
     if (isMounted()) setRoom(nextRoom);
 
     subscribeAsHost(code);
-    touchHostSeen(code).catch(() => {});
     writePresence(code, clientIdRef.current, {
       name: nextRoom.members?.find((m) => m.clientId === clientIdRef.current)?.name || '',
     }).catch(() => {});
@@ -685,11 +686,37 @@ export function useOnlineRoom() {
 
   async function maybeClaimHost() {
     const currentRoom = roomRef.current;
-    if (!currentRoom || isHostRef.current || currentRoom.status === 'CLOSED') return;
+    if (
+      !currentRoom ||
+      isHostRef.current ||
+      currentRoom.status === 'CLOSED' ||
+      presenceUnavailableRef.current
+    ) return;
     if (hostPromotionInFlightRef.current) return;
 
     const presence = presenceRef.current || {};
     const hostPresence = presence[currentRoom.hostId];
+    if (presenceSeenRef.current && !hostPresence) {
+      // RTDB onDisconnect removed the host node.
+      hostPromotionInFlightRef.current = true;
+      try {
+        const result = await claimHostIfStale(
+          currentRoom.roomCode,
+          clientIdRef.current,
+          STALE_TIMEOUT_MS
+        );
+        if (result?.claimed) {
+          promoteRef.current?.({ ...currentRoom, hostId: clientIdRef.current });
+        }
+      } catch (err) {
+        if (err?.code !== 'failed-precondition' && err?.code !== 'aborted') {
+          console.warn('Host migration attempt failed:', err);
+        }
+      } finally {
+        hostPromotionInFlightRef.current = false;
+      }
+      return;
+    }
     const lastHostSeen = Math.max(
       Number(currentRoom.hostSeenAt) || 0,
       Number(hostPresence?.lastSeen) || 0
@@ -889,6 +916,7 @@ export function useOnlineRoom() {
         if (isHostRef.current) reconcileRef.current?.();
       },
       (err) => {
+        presenceUnavailableRef.current = true;
         if (presenceErrorReportedRef.current) return;
         presenceErrorReportedRef.current = true;
         const formatted = formatFirestoreError(err, 'cập nhật trạng thái kết nối');
@@ -1123,7 +1151,6 @@ export function useOnlineRoom() {
         lastErrorSeqRef.current = existingRoom.lastError?.seq || 0;
         subscribeAsHost(code);
         subscribePresenceFor(code);
-        touchHostSeen(code).catch(() => {});
         if (existingRoom.status === 'PLAYING') {
           armPendingTimeout();
           armTurnTimeout();
@@ -1198,7 +1225,7 @@ export function useOnlineRoom() {
     const currentRoom = roomRef.current;
 
     if (code) {
-      sendPresenceBeacon(code, clientIdRef.current, wasHost);
+      removePresence(code, clientIdRef.current).catch(() => {});
       forgetRememberedRoomCode(code);
       try {
         if (wasHost) {
@@ -1493,7 +1520,7 @@ export function useOnlineRoom() {
 
   const presenceRoomCode = room?.roomCode || '';
 
-  // 5s heartbeat: presence doc + host liveness timestamp.
+  // RTDB heartbeat: Firestore is not written for liveness tracking.
   useEffect(() => {
     if (!presenceRoomCode) return undefined;
     let stopped = false;
@@ -1507,11 +1534,8 @@ export function useOnlineRoom() {
         await writePresence(presenceRoomCode, clientIdRef.current, {
           name: self?.name || '',
         });
-        await touchMemberSeen(presenceRoomCode, clientIdRef.current);
-        if (isHostRef.current) {
-          await touchHostSeen(presenceRoomCode);
-        }
       } catch (err) {
+        presenceUnavailableRef.current = true;
         if (presenceErrorReportedRef.current) return;
         presenceErrorReportedRef.current = true;
         const formatted = formatFirestoreError(err, 'cập nhật trạng thái kết nối');
@@ -1523,7 +1547,9 @@ export function useOnlineRoom() {
     heartbeatTimerRef.current = setInterval(beat, HEARTBEAT_MS);
 
     const onUnload = () => {
-      sendPresenceBeacon(presenceRoomCode, clientIdRef.current, isHostRef.current);
+      // RTDB onDisconnect handles abrupt exits; this explicit cleanup covers
+      // normal page lifecycle events without touching Firestore.
+      removePresence(presenceRoomCode, clientIdRef.current).catch(() => {});
     };
     window.addEventListener('beforeunload', onUnload);
     window.addEventListener('pagehide', onUnload);

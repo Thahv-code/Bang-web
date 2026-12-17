@@ -4,6 +4,7 @@
  */
 import { initializeApp, getApp, getApps } from 'firebase/app';
 import { getFirestore } from 'firebase/firestore';
+import { getDatabase } from 'firebase/database';
 
 export const firebaseConfig = {
   apiKey: 'AIzaSyAvxcJ1DlttU1Ii3Eo0p_LByqnTb07PXb4',
@@ -13,20 +14,23 @@ export const firebaseConfig = {
   messagingSenderId: '966866159294',
   appId: '1:966866159294:web:f4abc24e2199f4035840ef',
   measurementId: 'G-87EC163LX9',
+  databaseURL: 'https://bang-boardgame1-default-rtdb.asia-southeast1.firebasedatabase.app',
 };
 
 let db = null;
+let realtimeDb = null;
 let initError = null;
 
 try {
   const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
   db = getFirestore(app);
+  realtimeDb = getDatabase(app);
 } catch (err) {
   initError = err;
   console.error('Firebase init error:', err);
 }
 
-export { db, initError };
+export { db, realtimeDb, initError };
 
 export function requireDb() {
   if (!db) {

@@ -57,6 +57,6 @@ export function renameSeatToBot(state, seatMap, clientId, toBot = true) {
   const nextName = toBot ? prefixBotName(player.name) : stripBotPrefix(player.name);
   const changed = player.name !== nextName;
   player.name = nextName;
-  player.isHuman = false;
+  player.isHuman = !toBot;
   return changed;
 }

@@ -26,7 +26,16 @@ import {
   setDoc,
   updateDoc,
 } from 'firebase/firestore';
-import { db, firebaseConfig, requireDb } from './firebase.js';
+import {
+  getDatabase,
+  onDisconnect,
+  onValue,
+  ref as realtimeRef,
+  remove as realtimeRemove,
+  serverTimestamp as realtimeServerTimestamp,
+  set as realtimeSet,
+} from 'firebase/database';
+import { db, realtimeDb, requireDb } from './firebase.js';
 import { generateRoomCode, normalizeRoomCode, shouldAutoRejoin } from './roomCode.js';
 
 export { generateRoomCode, normalizeRoomCode, shouldAutoRejoin };
@@ -91,68 +100,48 @@ export async function sendActionDoc(roomCode, payload) {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Presence (heartbeat)                                                        */
+/* Presence (Firebase Realtime Database)                                      */
 /* -------------------------------------------------------------------------- */
 
 export function presenceDocRef(roomCode, clientId) {
-  return doc(requireDb(), 'rooms', roomCode, 'presence', clientId);
+  return realtimeRef(realtimeDb || getDatabase(), `presence/${roomCode}/${clientId}`);
 }
 
 export function presenceColRef(roomCode) {
-  return collection(requireDb(), 'rooms', roomCode, 'presence');
+  return realtimeRef(realtimeDb || getDatabase(), `presence/${roomCode}`);
 }
 
 export function subscribePresence(roomCode, onData, onError) {
-  return onSnapshot(
+  return onValue(
     presenceColRef(roomCode),
-    (snap) => {
-      const map = {};
-      snap.forEach((d) => {
-        map[d.id] = d.data();
-      });
-      onData(map);
-    },
+    (snap) => onData(snap.val() || {}),
     onError
   );
 }
 
-/** Each client writes only its own presence doc, so no write races occur. */
+/**
+ * Register RTDB's server-side disconnect cleanup before writing online state.
+ * This replaces the Firestore heartbeat document and creates no Firestore
+ * writes.
+ */
 export async function writePresence(roomCode, clientId, data = {}) {
-  await setDoc(
-    presenceDocRef(roomCode, clientId),
+  const presenceRef = presenceDocRef(roomCode, clientId);
+  await onDisconnect(presenceRef).remove();
+  await realtimeSet(
+    presenceRef,
     {
       clientId,
-      lastSeen: Date.now(),
+      online: true,
+      lastSeen: realtimeServerTimestamp(),
       ...data,
-    },
-    { merge: true }
+    }
   );
 }
 
-/** Host heartbeat stored in the room doc so guests can detect host failure. */
-export async function touchHostSeen(roomCode) {
-  await updateDoc(roomDocRef(roomCode), { hostSeenAt: Date.now() });
-}
-
-export async function updateRoomFields(roomCode, fields) {
-  await updateDoc(roomDocRef(roomCode), fields);
-}
-
-/** Best-effort heartbeat mirror on the room member record. */
-export async function touchMemberSeen(roomCode, clientId) {
-  await runTransaction(requireDb(), async (tx) => {
-    const ref = roomDocRef(roomCode);
-    const snap = await tx.get(ref);
-    if (!snap.exists()) return;
-    const data = snap.data();
-    const members = Array.isArray(data.members) ? data.members : [];
-    if (!members.some((m) => m?.clientId === clientId)) return;
-    tx.update(ref, {
-      members: members.map((m) =>
-        m?.clientId === clientId ? { ...m, lastSeen: Date.now() } : m
-      ),
-    });
-  });
+export async function removePresence(roomCode, clientId) {
+  const presenceRef = presenceDocRef(roomCode, clientId);
+  await onDisconnect(presenceRef).cancel();
+  await realtimeRemove(presenceRef);
 }
 
 /**
@@ -174,62 +163,32 @@ export async function claimHostIfStale(roomCode, myClientId, staleMs) {
       return { claimed: true, previousHostId: null };
     }
 
-    const hostSeen = Number(data.hostSeenAt) || 0;
     let hostPresenceSeen = 0;
+    // RTDB is authoritative for liveness. A missing node means onDisconnect
+    // already removed the host, while a present node is checked by timestamp.
     try {
-      const hostPresence = await tx.get(presenceDocRef(roomCode, data.hostId));
-      hostPresenceSeen = Number(hostPresence.exists() ? hostPresence.data()?.lastSeen : 0) || 0;
+      const hostPresenceRef = presenceDocRef(roomCode, data.hostId);
+      const hostPresence = await new Promise((resolve, reject) => {
+        onValue(hostPresenceRef, resolve, reject, { onlyOnce: true });
+      });
+      const value = hostPresence.val();
+      hostPresenceSeen = Number(value?.lastSeen) || 0;
+      if (value?.online === true && hostPresenceSeen && Date.now() - hostPresenceSeen <= staleMs) {
+        return { claimed: false, reason: 'alive' };
+      }
     } catch {
-      hostPresenceSeen = 0;
+      // Never migrate on an RTDB permission/network error: the host may still
+      // be alive and only the presence read failed.
+      return { claimed: false, reason: 'presence-error' };
     }
 
-    const lastHostSeen = Math.max(hostSeen, hostPresenceSeen);
-    if (lastHostSeen && Date.now() - lastHostSeen <= staleMs) {
+    if (hostPresenceSeen && Date.now() - hostPresenceSeen <= staleMs) {
       return { claimed: false, reason: 'alive' };
     }
 
     tx.update(roomRef, { hostId: myClientId, hostSeenAt: Date.now() });
     return { claimed: true, previousHostId: data.hostId };
   });
-}
-
-/**
- * Best-effort immediate offline marker for beforeunload/pagehide. The normal
- * Firestore SDK cannot await during unload, so a `keepalive` REST request is
- * used instead. If it fails the 15s heartbeat timeout still handles it.
- */
-export function sendPresenceBeacon(roomCode, clientId, isHost = false) {
-  const projectId = firebaseConfig.projectId;
-  const apiKey = firebaseConfig.apiKey;
-  const base = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/rooms/${roomCode}`;
-  const headers = { 'Content-Type': 'application/json' };
-
-  try {
-    fetch(
-      `${base}/presence/${encodeURIComponent(clientId)}?updateMask.fieldPaths=lastSeen&key=${apiKey}`,
-      {
-        method: 'PATCH',
-        keepalive: true,
-        headers,
-        body: JSON.stringify({ fields: { lastSeen: { integerValue: '0' } } }),
-      }
-    ).catch(() => {});
-  } catch {
-    // ignore
-  }
-
-  if (isHost) {
-    try {
-      fetch(`${base}?updateMask.fieldPaths=hostSeenAt&key=${apiKey}`, {
-        method: 'PATCH',
-        keepalive: true,
-        headers,
-        body: JSON.stringify({ fields: { hostSeenAt: { integerValue: '0' } } }),
-      }).catch(() => {});
-    } catch {
-      // ignore
-    }
-  }
 }
 
 export function getOrCreateClientId() {
