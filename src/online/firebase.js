@@ -40,6 +40,25 @@ export function requireDb() {
 }
 
 /**
+ * Translate common Realtime Database failures (presence) into actionable
+ * Vietnamese guidance without mentioning Firestore collections.
+ */
+export function formatRealtimeError(err, actionLabel = 'cập nhật trạng thái kết nối') {
+  const code = err?.code || 'unknown';
+  const detail = err?.message || String(err || '');
+  if (code === 'PERMISSION_DENIED' || /permission|denied/i.test(detail)) {
+    return {
+      text: `Không thể ${actionLabel} vì Realtime Database từ chối quyền (permission-denied). Hãy mở Firebase Console → Realtime Database → Rules và cho phép nhánh "presence".`,
+      showRules: false,
+    };
+  }
+  return {
+    text: `Không thể ${actionLabel} trên Realtime Database. Hãy chắc chắn Realtime Database đã được bật (vùng asia-southeast1) và Rules cho phép nhánh "presence" (xem README). Chi tiết: ${detail}`,
+    showRules: false,
+  };
+}
+
+/**
  * Translate common Firestore failures into actionable Vietnamese guidance.
  */
 export function formatFirestoreError(err, actionLabel = 'kết nối dữ liệu') {

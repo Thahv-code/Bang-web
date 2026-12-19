@@ -19,18 +19,20 @@ import { decideNextAIAction } from '../engine/ai.js';
 import { getDefaultPendingAction, getPendingSignature } from '../engine/pendingDefaults.js';
 import { getAutoTurnActions } from '../engine/turnDefaults.js';
 import { getActiveActorId } from '../engine/network/transport.js';
-import { db, formatFirestoreError, initError } from './firebase.js';
+import { collectFreshInboxItems, createQueueItem, pruneAckedItems } from './actionQueue.js';
+import { db, formatFirestoreError, formatRealtimeError, initError } from './firebase.js';
 import {
-  HEARTBEAT_MS,
   STALE_TIMEOUT_MS,
   WATCHDOG_MS,
-  isPresenceStale,
+  isJoinGraceActive,
+  isPresenceEntryOnline,
   pickNextHostId,
   prefixBotName,
   renameSeatToBot,
 } from './presence.js';
 import {
   claimHostIfStale,
+  clearRoomPresence,
   deepClone,
   deleteActionDoc,
   fetchRoomOnce,
@@ -40,13 +42,15 @@ import {
   getRememberedRoomCode,
   normalizeRoomCode,
   rememberRoomCode,
+  removePresence,
+  registerPresence,
   saveRoom,
-  sendActionDoc,
   shouldAutoRejoin,
   subscribeActions,
+  subscribeConnection,
   subscribePresence,
   subscribeRoom,
-  removePresence,
+  writeActionInbox,
   writePresence,
 } from './roomService.js';
 
@@ -57,6 +61,7 @@ const MAX_ACTION_LOG = 180;
 const JOIN_TIMEOUT_MS = 6000;
 const PENDING_TIMEOUT_MS = 12000;
 const TURN_TIMEOUT_MS = 30000;
+const SAVE_COALESCE_MS = 60;
 
 function sanitizeName(rawName, fallback) {
   const cleaned = String(rawName || '').trim().replace(/\s+/g, ' ').slice(0, 22);
@@ -91,7 +96,6 @@ export function useOnlineRoom() {
   const pendingKeyRef = useRef(null);
   const pendingDeadlineRef = useRef(null);
   const joinTimeoutRef = useRef(null);
-  const heartbeatTimerRef = useRef(null);
   const watchdogTimerRef = useRef(null);
   const presenceRef = useRef({});
   const presenceSeenRef = useRef(false);
@@ -106,7 +110,16 @@ export function useOnlineRoom() {
   const sawMyselfRef = useRef(false);
   const processedActionIdsRef = useRef(new Set());
   const actionChainRef = useRef(Promise.resolve());
+  const actionInboxChainRef = useRef(Promise.resolve());
+  const inboxFlushingRef = useRef(false);
+  const inboxVersionRef = useRef(0);
+  const pendingGuestActionsRef = useRef([]);
+  const actionSeqRef = useRef(0);
+  const actionAckedRef = useRef(0);
+  const selfNameRef = useRef('');
   const saveChainRef = useRef(Promise.resolve());
+  const saveTimerRef = useRef(null);
+  const pendingSaveRef = useRef(null);
   const botDelayRef = useRef(650);
   const incomingNonceRef = useRef(0);
   const mountedRef = useRef(true);
@@ -168,10 +181,10 @@ export function useOnlineRoom() {
     }
   }
 
-  function clearHeartbeat() {
-    if (heartbeatTimerRef.current) {
-      clearInterval(heartbeatTimerRef.current);
-      heartbeatTimerRef.current = null;
+  function clearSaveTimer() {
+    if (saveTimerRef.current) {
+      clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
     }
   }
 
@@ -208,7 +221,7 @@ export function useOnlineRoom() {
     clearBotTimer();
     clearPendingTimer();
     clearTurnTimer();
-    clearHeartbeat();
+    clearSaveTimer();
     clearWatchdog();
     clearJoinTimeout();
   }
@@ -228,17 +241,46 @@ export function useOnlineRoom() {
     presenceErrorReportedRef.current = false;
     clearPendingTimer();
     clearTurnTimer();
-    clearHeartbeat();
+    clearSaveTimer();
     clearWatchdog();
+    pendingSaveRef.current = null;
     processedActionIdsRef.current.clear();
     actionChainRef.current = Promise.resolve();
+    actionInboxChainRef.current = Promise.resolve();
+    inboxFlushingRef.current = false;
+    inboxVersionRef.current = 0;
+    pendingGuestActionsRef.current = [];
+    actionSeqRef.current = 0;
+    actionAckedRef.current = 0;
+    selfNameRef.current = '';
     saveChainRef.current = Promise.resolve();
   }
 
-  function persistRoom(nextRoom) {
+  /**
+   * Coalesce host room writes within a short window so a chat message + its
+   * action ack (or a couple of quick state changes) become a single Firestore
+   * write of the latest authoritative snapshot instead of several stale ones.
+   */
+  function persistRoom(nextRoom, options = {}) {
     const code = roomCodeRef.current;
     if (!code) return Promise.resolve();
-    const snapshot = deepClone(nextRoom);
+    pendingSaveRef.current = { code, snapshot: deepClone(nextRoom) };
+    if (options.immediate) return flushPendingRoomSave();
+    if (!saveTimerRef.current) {
+      saveTimerRef.current = setTimeout(() => {
+        saveTimerRef.current = null;
+        flushPendingRoomSave();
+      }, SAVE_COALESCE_MS);
+    }
+    return Promise.resolve();
+  }
+
+  function flushPendingRoomSave() {
+    clearSaveTimer();
+    const pending = pendingSaveRef.current;
+    if (!pending) return saveChainRef.current.catch(() => {});
+    pendingSaveRef.current = null;
+    const { code, snapshot } = pending;
     saveChainRef.current = saveChainRef.current
       .catch(() => {})
       .then(() => saveRoom(code, snapshot))
@@ -247,6 +289,66 @@ export function useOnlineRoom() {
         reportError(formatted.text, formatted.showRules);
       });
     return saveChainRef.current;
+  }
+
+  /**
+   * Queue a guest→host command into this tab's own inbox document. The host
+   * tracks processed sequence numbers through `room.actionAcks`, so no delete
+   * write is needed per action and processed items disappear on the next send.
+   */
+  function queueGuestInboxAction(payload) {
+    const code = roomCodeRef.current;
+    if (!code) return Promise.reject(new Error('Chưa vào phòng.'));
+    const seq = ++actionSeqRef.current;
+    const item = createQueueItem(clientIdRef.current, seq, payload);
+    pendingGuestActionsRef.current = [...pendingGuestActionsRef.current, item];
+    inboxVersionRef.current += 1;
+
+    const flush = async () => {
+      while (true) {
+        const activeCode = roomCodeRef.current;
+        const items = pendingGuestActionsRef.current.slice();
+        if (!activeCode || items.length === 0) break;
+        const versionAtWrite = inboxVersionRef.current;
+        try {
+          await writeActionInbox(activeCode, clientIdRef.current, items);
+        } catch (err) {
+          const failedIds = new Set(items.map((it) => it.id));
+          pendingGuestActionsRef.current = pendingGuestActionsRef.current.filter(
+            (it) => !failedIds.has(it.id)
+          );
+          throw err;
+        }
+        // Anything queued while this write was in flight bumps the version
+        // and is flushed in one follow-up setDoc. Same-tick bursts share one
+        // write because the snapshot already contains every queued item.
+        if (inboxVersionRef.current === versionAtWrite) break;
+      }
+    };
+
+    let promise;
+    if (inboxFlushingRef.current) {
+      promise = actionInboxChainRef.current;
+    } else {
+      inboxFlushingRef.current = true;
+      promise = actionInboxChainRef.current
+        .catch(() => {})
+        .then(flush)
+        .finally(() => {
+          inboxFlushingRef.current = false;
+        });
+      actionInboxChainRef.current = promise.catch(() => {});
+    }
+    return promise;
+  }
+
+  function syncGuestAcks(roomData) {
+    const acked = Number(roomData?.actionAcks?.[clientIdRef.current]) || 0;
+    if (acked > actionAckedRef.current) actionAckedRef.current = acked;
+    if (acked > actionSeqRef.current) actionSeqRef.current = acked;
+    if (pendingGuestActionsRef.current.length) {
+      pendingGuestActionsRef.current = pruneAckedItems(pendingGuestActionsRef.current, acked);
+    }
   }
 
   function publishRoom(nextRoom) {
@@ -561,14 +663,14 @@ export function useOnlineRoom() {
       !isHostRef.current ||
       !currentRoom ||
       currentRoom.status === 'CLOSED' ||
-      presenceUnavailableRef.current
+      presenceUnavailableRef.current ||
+      !presenceSeenRef.current
     ) return;
 
     const presence = presenceRef.current || {};
     const now = Date.now();
     const members = [];
     let changed = false;
-    let removedAny = false;
     let botChanged = false;
 
     for (const member of currentRoom.members || []) {
@@ -579,39 +681,37 @@ export function useOnlineRoom() {
         continue;
       }
 
-      const presenceEntry = presence[member.clientId];
-      const rawLastSeen = presenceEntry?.lastSeen ?? member.lastSeen;
-      // With RTDB, a missing node means onDisconnect removed the player.
-      // Keep a short grace period for a just-joined member before takeover.
-      if (presenceSeenRef.current && !presenceEntry && now - (Number(member.lastSeen) || now) <= STALE_TIMEOUT_MS) {
+      // RTDB presence node presence is the liveness signal. onDisconnect
+      // removes the node on tab close/network loss; a short join grace avoids
+      // acting before a fresh member's first presence write lands.
+      const online = isPresenceEntryOnline(presence[member.clientId]);
+      if (!online) {
+        if (isJoinGraceActive(member.lastSeen, now)) {
+          members.push(member);
+          continue;
+        }
+        if (currentRoom.status === 'LOBBY') {
+          changed = true;
+          continue;
+        }
+        if (currentRoom.status === 'PLAYING') {
+          if (!member.isBot) {
+            changed = true;
+            botChanged = true;
+            members.push({ ...member, isBot: true, autoBot: true });
+          } else {
+            members.push(member);
+          }
+          continue;
+        }
         members.push(member);
         continue;
       }
 
-      const lastSeen = Number(rawLastSeen) || 0;
-      const stale = isPresenceStale(lastSeen, now);
-
-      if (stale && currentRoom.status === 'LOBBY') {
-        changed = true;
-        removedAny = true;
-        continue;
-      }
-
-      if (stale && currentRoom.status === 'PLAYING') {
-        if (!member.isBot) {
-          changed = true;
-          botChanged = true;
-          members.push({ ...member, isBot: true, autoBot: true, lastSeen });
-        } else {
-          members.push(member);
-        }
-        continue;
-      }
-
-      if (!stale && member.isBot && member.autoBot) {
+      if (member.isBot && member.autoBot) {
         changed = true;
         botChanged = true;
-        members.push({ ...member, isBot: false, autoBot: false, left: false, lastSeen });
+        members.push({ ...member, isBot: false, autoBot: false, left: false });
         continue;
       }
 
@@ -646,10 +746,6 @@ export function useOnlineRoom() {
     armTurnTimeout();
     scheduleBotsRef.current?.();
     resolvePendingIfBot(nextRoom, nextState);
-
-    if (removedAny) {
-      // Lobby members were removed; nothing else to do.
-    }
   }
   reconcileRef.current = reconcileMembersWithPresence;
 
@@ -665,14 +761,27 @@ export function useOnlineRoom() {
     eventSeqRef.current = roomData.gameEvent?.seq || eventSeqRef.current || 0;
     lastErrorSeqRef.current = roomData.lastError?.seq || lastErrorSeqRef.current || 0;
 
-    const nextRoom = { ...roomData, hostId: clientIdRef.current, hostSeenAt: Date.now() };
+    const members = Array.isArray(roomData.members)
+      ? roomData.members.map((m) =>
+          m ? { ...m, isHost: m.clientId === clientIdRef.current } : m
+        )
+      : roomData.members;
+    const nextRoom = {
+      ...roomData,
+      hostId: clientIdRef.current,
+      hostSeenAt: Date.now(),
+      ...(members !== undefined ? { members } : {}),
+    };
+    pendingGuestActionsRef.current = [];
     roomRef.current = nextRoom;
     if (isMounted()) setRoom(nextRoom);
 
     subscribeAsHost(code);
-    writePresence(code, clientIdRef.current, {
-      name: nextRoom.members?.find((m) => m.clientId === clientIdRef.current)?.name || '',
-    }).catch(() => {});
+    if (presenceSeenRef.current) {
+      writePresence(code, clientIdRef.current, {
+        name: nextRoom.members?.find((m) => m.clientId === clientIdRef.current)?.name || '',
+      }).catch(() => {});
+    }
 
     if (nextRoom.status === 'PLAYING') {
       armPendingTimeout();
@@ -690,41 +799,17 @@ export function useOnlineRoom() {
       !currentRoom ||
       isHostRef.current ||
       currentRoom.status === 'CLOSED' ||
-      presenceUnavailableRef.current
+      presenceUnavailableRef.current ||
+      !presenceSeenRef.current
     ) return;
     if (hostPromotionInFlightRef.current) return;
 
     const presence = presenceRef.current || {};
     const hostPresence = presence[currentRoom.hostId];
-    if (presenceSeenRef.current && !hostPresence) {
-      // RTDB onDisconnect removed the host node.
-      hostPromotionInFlightRef.current = true;
-      try {
-        const result = await claimHostIfStale(
-          currentRoom.roomCode,
-          clientIdRef.current,
-          STALE_TIMEOUT_MS
-        );
-        if (result?.claimed) {
-          promoteRef.current?.({ ...currentRoom, hostId: clientIdRef.current });
-        }
-      } catch (err) {
-        if (err?.code !== 'failed-precondition' && err?.code !== 'aborted') {
-          console.warn('Host migration attempt failed:', err);
-        }
-      } finally {
-        hostPromotionInFlightRef.current = false;
-      }
-      return;
-    }
-    const lastHostSeen = Math.max(
-      Number(currentRoom.hostSeenAt) || 0,
-      Number(hostPresence?.lastSeen) || 0
-    );
-    const noPresenceData = Object.keys(presence).length === 0;
-    if (!lastHostSeen && noPresenceData) return;
-    if (lastHostSeen && !isPresenceStale(lastHostSeen)) return;
+    if (isPresenceEntryOnline(hostPresence)) return;
 
+    // The RTDB host node is missing (or marked offline). The transaction
+    // re-checks it and keeps a short hostSeenAt write-grace for races.
     hostPromotionInFlightRef.current = true;
     try {
       const result = await claimHostIfStale(
@@ -733,7 +818,8 @@ export function useOnlineRoom() {
         STALE_TIMEOUT_MS
       );
       if (result?.claimed) {
-        promoteRef.current?.({ ...currentRoom, hostId: clientIdRef.current });
+        const latest = roomRef.current || currentRoom;
+        promoteRef.current?.({ ...latest, hostId: clientIdRef.current });
       }
     } catch (err) {
       // A concurrent claim can fail the transaction; the next watchdog retries.
@@ -868,32 +954,44 @@ export function useOnlineRoom() {
     }
   }
 
+  function ackHostAction(clientId, seq) {
+    const currentRoom = roomRef.current;
+    if (!currentRoom || !clientId || !seq) return;
+    const prev = Number(currentRoom.actionAcks?.[clientId]) || 0;
+    if (seq <= prev) return;
+    const nextRoom = {
+      ...currentRoom,
+      actionAcks: { ...(currentRoom.actionAcks || {}), [clientId]: seq },
+    };
+    roomRef.current = nextRoom;
+    if (isMounted()) setRoom(nextRoom);
+    persistRoom(nextRoom);
+  }
+
   function subscribeAsHost(code) {
     if (hostActionUnsubRef.current) return;
     const unsubActions = subscribeActions(
       code,
       (docs) => {
-        const fresh = [];
-        for (const d of docs) {
-          if (!processedActionIdsRef.current.has(d.id)) {
-            processedActionIdsRef.current.add(d.id);
-            fresh.push(d);
-          }
-        }
-        fresh.sort((a, b) => (a.data?.clientTs || 0) - (b.data?.clientTs || 0));
-
+        const cursors = roomRef.current?.actionAcks || {};
+        const fresh = collectFreshInboxItems(docs, cursors, processedActionIdsRef.current);
         for (const item of fresh) {
+          processedActionIdsRef.current.add(item.id);
           actionChainRef.current = actionChainRef.current
             .catch(() => {})
             .then(async () => {
-              try {
-                await deleteActionDoc(code, item.id);
-              } catch (err) {
-                console.warn('Delete processed action warning:', err);
+              if (roomCodeRef.current !== code || !isHostRef.current) return;
+              if (item.legacy) {
+                try {
+                  await deleteActionDoc(code, item.docId);
+                } catch (err) {
+                  console.warn('Delete legacy action warning:', err);
+                }
               }
-              if (roomCodeRef.current === code && isHostRef.current) {
-                await handleHostRoomAction(item.data);
-              }
+              const cursor = Number(roomRef.current?.actionAcks?.[item.clientId]) || 0;
+              if (item.seq && item.seq <= cursor) return;
+              await handleHostRoomAction(item.data);
+              if (item.seq) ackHostAction(item.clientId, item.seq);
             });
         }
       },
@@ -913,13 +1011,14 @@ export function useOnlineRoom() {
         if (roomCodeRef.current !== code) return;
         presenceRef.current = map || {};
         presenceSeenRef.current = true;
+        presenceUnavailableRef.current = false;
         if (isHostRef.current) reconcileRef.current?.();
       },
       (err) => {
         presenceUnavailableRef.current = true;
         if (presenceErrorReportedRef.current) return;
         presenceErrorReportedRef.current = true;
-        const formatted = formatFirestoreError(err, 'cập nhật trạng thái kết nối');
+        const formatted = formatRealtimeError(err, 'cập nhật trạng thái kết nối');
         reportError(formatted.text, formatted.showRules);
       }
     );
@@ -980,6 +1079,7 @@ export function useOnlineRoom() {
         const firstSnapshot = !sawRoomSnapshotRef.current;
         sawRoomSnapshotRef.current = true;
         roomRef.current = data;
+        syncGuestAcks(data);
         if (isMounted()) setRoom(data);
 
         const mine = data.members?.find((m) => m.clientId === clientIdRef.current);
@@ -1064,10 +1164,12 @@ export function useOnlineRoom() {
         pendingDeadline: null,
         turnDeadline: null,
         lastError: null,
+        actionAcks: {},
       };
 
       cleanupSubscriptions();
       resetSessionRefs();
+      selfNameRef.current = name;
       await saveRoom(code, roomData);
       rememberRoomCode(code);
 
@@ -1138,9 +1240,12 @@ export function useOnlineRoom() {
 
       cleanupSubscriptions();
       resetSessionRefs();
+      selfNameRef.current = name;
       rememberRoomCode(code);
       roomCodeRef.current = code;
       isHostRef.current = existingRoom.hostId === myId;
+      actionSeqRef.current = Number(existingRoom.actionAcks?.[myId]) || 0;
+      actionAckedRef.current = actionSeqRef.current;
       roomRef.current = existingRoom;
       setRoom(existingRoom);
 
@@ -1177,7 +1282,7 @@ export function useOnlineRoom() {
           }
         }, JOIN_TIMEOUT_MS);
 
-        await sendActionDoc(code, {
+        await queueGuestInboxAction({
           type: 'JOIN_ROOM',
           clientId: myId,
           player: {
@@ -1189,7 +1294,7 @@ export function useOnlineRoom() {
         });
       } else if (existingRoom.status === 'PLAYING') {
         // Reclaim a seat that was auto-converted to a bot while disconnected.
-        await sendActionDoc(code, {
+        await queueGuestInboxAction({
           type: 'REJOIN_ROOM',
           clientId: myId,
           player: {
@@ -1229,17 +1334,22 @@ export function useOnlineRoom() {
       forgetRememberedRoomCode(code);
       try {
         if (wasHost) {
+          await flushPendingRoomSave().catch(() => {});
           await saveChainRef.current.catch(() => {});
           if (currentRoom) {
             const pres = presenceRef.current || {};
+            const presenceReady = presenceSeenRef.current && !presenceUnavailableRef.current;
+            const now = Date.now();
             const freshReal = currentRoom.members.filter(
               (m) =>
-                !m.isBot &&
+                m &&
                 m.clientId !== clientIdRef.current &&
-                (!pres[m.clientId] || !isPresenceStale(pres[m.clientId].lastSeen))
+                !String(m.clientId || '').startsWith('bot_') &&
+                (isPresenceEntryOnline(pres[m.clientId]) || isJoinGraceActive(m.lastSeen, now))
             );
             const nextHostId =
-              freshReal[0]?.clientId || pickNextHostId(currentRoom.members, clientIdRef.current);
+              freshReal[0]?.clientId ||
+              (presenceReady ? '' : pickNextHostId(currentRoom.members, clientIdRef.current));
 
             if (nextHostId) {
               // Hand over host authority instead of killing everyone's match.
@@ -1278,10 +1388,13 @@ export function useOnlineRoom() {
               await saveRoom(code, nextRoom);
             } else {
               await saveRoom(code, { ...currentRoom, status: 'CLOSED', hostSeenAt: 0 });
+              // Do not block leaving the UI on RTDB cleanup: the room is
+              // already closed in Firestore and presence is disposable.
+              clearRoomPresence(code).catch(() => {});
             }
           }
         } else if (currentRoom?.members?.some((m) => m.clientId === clientIdRef.current)) {
-          await sendActionDoc(code, {
+          await queueGuestInboxAction({
             type: 'LEAVE_ROOM',
             clientId: clientIdRef.current,
           });
@@ -1401,7 +1514,7 @@ export function useOnlineRoom() {
       publishRoom(nextRoom);
       armPendingTimeout();
       armTurnTimeout();
-      await persistRoom(nextRoom);
+      await persistRoom(nextRoom, { immediate: true });
       scheduleBotsRef.current?.();
       return true;
     } catch (err) {
@@ -1442,7 +1555,7 @@ export function useOnlineRoom() {
     if (isHostRef.current) {
       return applyHostAction(action);
     }
-    sendActionDoc(currentRoom.roomCode, {
+    queueGuestInboxAction({
       type: 'PLAYER_ACTION',
       clientId: clientIdRef.current,
       action,
@@ -1465,7 +1578,7 @@ export function useOnlineRoom() {
       appendChatAndPersist(currentRoom, member.name, cleanText, member.clientId);
       return;
     }
-    sendActionDoc(currentRoom.roomCode, {
+    queueGuestInboxAction({
       type: 'CHAT',
       clientId: clientIdRef.current,
       text: cleanText,
@@ -1520,48 +1633,102 @@ export function useOnlineRoom() {
 
   const presenceRoomCode = room?.roomCode || '';
 
-  // RTDB heartbeat: Firestore is not written for liveness tracking.
+  // Event-driven RTDB presence: register onDisconnect once per connection and
+  // refresh the node after a reconnect / tab wake-up. RTDB removes the node on
+  // disconnect, so there is no 5s heartbeat and no Firestore write for liveness.
   useEffect(() => {
     if (!presenceRoomCode) return undefined;
     let stopped = false;
+    let connected = false;
+    let syncing = false;
+    let needRegister = false;
+    let needWrite = false;
 
-    const beat = async () => {
-      if (stopped || !isMounted() || roomCodeRef.current !== presenceRoomCode) return;
-      const self = roomRef.current?.members?.find(
-        (m) => m.clientId === clientIdRef.current
-      );
-      try {
-        await writePresence(presenceRoomCode, clientIdRef.current, {
-          name: self?.name || '',
-        });
-      } catch (err) {
-        presenceUnavailableRef.current = true;
-        if (presenceErrorReportedRef.current) return;
-        presenceErrorReportedRef.current = true;
-        const formatted = formatFirestoreError(err, 'cập nhật trạng thái kết nối');
-        reportError(formatted.text, formatted.showRules);
+    const reportPresenceFailure = (err) => {
+      presenceUnavailableRef.current = true;
+      if (presenceErrorReportedRef.current) return;
+      presenceErrorReportedRef.current = true;
+      const formatted = formatRealtimeError(err, 'cập nhật trạng thái kết nối');
+      reportError(formatted.text, formatted.showRules);
+    };
+
+    const flushPresence = () => {
+      if (stopped || syncing || !isMounted() || roomCodeRef.current !== presenceRoomCode) {
+        return;
       }
+      syncing = true;
+      const run = async () => {
+        while (!stopped && (needRegister || needWrite)) {
+          const doRegister = needRegister;
+          needRegister = false;
+          needWrite = false;
+          if (roomCodeRef.current !== presenceRoomCode) break;
+          const self = roomRef.current?.members?.find(
+            (m) => m.clientId === clientIdRef.current
+          );
+          const data = { name: self?.name || selfNameRef.current || '' };
+          try {
+            if (doRegister) {
+              await registerPresence(presenceRoomCode, clientIdRef.current, data);
+            } else {
+              await writePresence(presenceRoomCode, clientIdRef.current, data);
+            }
+            presenceUnavailableRef.current = false;
+          } catch (err) {
+            reportPresenceFailure(err);
+            break;
+          }
+        }
+      };
+      run().finally(() => {
+        syncing = false;
+        if (!stopped && (needRegister || needWrite)) flushPresence();
+      });
     };
 
-    beat();
-    heartbeatTimerRef.current = setInterval(beat, HEARTBEAT_MS);
-
-    const onUnload = () => {
-      // RTDB onDisconnect handles abrupt exits; this explicit cleanup covers
-      // normal page lifecycle events without touching Firestore.
-      removePresence(presenceRoomCode, clientIdRef.current).catch(() => {});
+    const requestRegister = () => {
+      needRegister = true;
+      flushPresence();
     };
-    window.addEventListener('beforeunload', onUnload);
-    window.addEventListener('pagehide', onUnload);
+    const requestWrite = () => {
+      if (!needRegister) needWrite = true;
+      flushPresence();
+    };
+
+    const unsubConnection = subscribeConnection(
+      (isConnected) => {
+        if (stopped || roomCodeRef.current !== presenceRoomCode) return;
+        connected = isConnected;
+        if (isConnected) requestRegister();
+      },
+      reportPresenceFailure
+    );
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && connected) requestWrite();
+    };
+    const onOnline = () => {
+      if (navigator.onLine !== false && connected) requestWrite();
+    };
+    const onPageShow = () => {
+      if (connected) requestWrite();
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('pageshow', onPageShow);
 
     return () => {
       stopped = true;
-      if (heartbeatTimerRef.current) {
-        clearInterval(heartbeatTimerRef.current);
-        heartbeatTimerRef.current = null;
+      try {
+        unsubConnection?.();
+      } catch {
+        // ignore
       }
-      window.removeEventListener('beforeunload', onUnload);
-      window.removeEventListener('pagehide', onUnload);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('pageshow', onPageShow);
+      removePresence(presenceRoomCode, clientIdRef.current).catch(() => {});
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [presenceRoomCode]);

@@ -1,4 +1,4 @@
-np/**
+/**
  * Procedural Spaghetti Western Sound Synthesizer (Web Audio API)
  * Zero external audio assets needed — works 100% offline & instantaneously.
  */

@@ -1,11 +1,12 @@
 /**
  * Pure presence / disconnect helpers shared by the online room controller and
- * unit tests. Keeping them free of React and Firestore makes the 15s stale
- * rules easy to verify.
+ * unit tests. Keeping them free of React and Firebase makes the grace windows
+ * (15s join/reclaim and host write race protection) easy to verify. Liveness
+ * itself is authoritative through RTDB presence nodes + onDisconnect.
  */
 
 export const STALE_TIMEOUT_MS = 15000;
-export const HEARTBEAT_MS = 5000;
+export const HEARTBEAT_MS = 5000; // legacy export for readers; RTDB presence is event-driven
 export const WATCHDOG_MS = 3000;
 
 export function isNativeBot(member) {
@@ -16,6 +17,17 @@ export function isPresenceStale(lastSeen, now = Date.now(), timeout = STALE_TIME
   const ts = Number(lastSeen) || 0;
   if (!ts) return true;
   return now - ts > timeout;
+}
+
+/** RTDB presence is authoritative: a live node means the client is connected. */
+export function isPresenceEntryOnline(entry) {
+  return Boolean(entry) && entry.online !== false;
+}
+
+/** Short grace after a seat was joined so presence can catch up. */
+export function isJoinGraceActive(joinedAt, now = Date.now(), timeout = STALE_TIMEOUT_MS) {
+  const ts = Number(joinedAt) || 0;
+  return ts > 0 && now - ts <= timeout;
 }
 
 /** Pick the next real (human) member after the current host leaves. */

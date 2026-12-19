@@ -3,19 +3,26 @@
  *
  * Schema:
  *   rooms/{roomCode}:
- *     roomCode, hostId, status: 'LOBBY' | 'PLAYING' | 'CLOSED'
- *     members: [{ clientId, name, isBot, isHost }]
+ *     roomCode, hostId, hostSeenAt, status: 'LOBBY' | 'PLAYING' | 'CLOSED'
+ *     members: [{ clientId, name, isBot, isHost, lastSeen, autoBot, left }]
+ *       `lastSeen` is only the join/reclaim grace timestamp; liveness lives in
+ *       RTDB presence.
  *     chats: [{ id, senderName, text, ts }]
  *     gameState: authoritative engine state (null in lobby)
  *     seatMap: { [enginePlayerId]: memberClientId } (null in lobby)
  *     gameEvent: { seq, events } (event stream for audio / VFX on clients)
  *     lastError: { seq, clientId, message } | null
+ *     actionAcks: { [clientId]: lastProcessedSeq } (guest inbox cursor)
  *     updatedAt: serverTimestamp()
- *   rooms/{roomCode}/actions/{autoId}:
- *     { type, clientId, player?, action?, senderName?, text?, clientTs }
+ *   rooms/{roomCode}/actions/{clientId}:
+ *     { clientId, items: [{ id, clientId, seq, type, ..., clientTs }], updatedAt }
+ *     One inbox document per guest; processed items are skipped by actionAcks
+ *     and pruned on the guest's next write, avoiding addDoc + deleteDoc churn.
+ *   presence/{roomCode}/{clientId} (RTDB):
+ *     { clientId, name, online: true, lastSeen: serverTimestamp() }
+ *     Removed automatically by RTDB onDisconnect; no periodic heartbeat.
  */
 import {
-  addDoc,
   collection,
   deleteDoc,
   doc,
@@ -24,7 +31,6 @@ import {
   runTransaction,
   serverTimestamp,
   setDoc,
-  updateDoc,
 } from 'firebase/firestore';
 import {
   getDatabase,
@@ -36,6 +42,7 @@ import {
   set as realtimeSet,
 } from 'firebase/database';
 import { db, realtimeDb, requireDb } from './firebase.js';
+import { isPresenceEntryOnline } from './presence.js';
 import { generateRoomCode, normalizeRoomCode, shouldAutoRejoin } from './roomCode.js';
 
 export { generateRoomCode, normalizeRoomCode, shouldAutoRejoin };
@@ -60,6 +67,11 @@ export async function fetchRoomOnce(roomCode) {
 export async function saveRoom(roomCode, roomData) {
   const payload = deepClone(roomData) || {};
   delete payload.updatedAt;
+  if (payload.status !== 'CLOSED') {
+    // Host write timestamp is only a safety grace when RTDB presence is missing
+    // right after a write. It no longer depends on a Firestore heartbeat.
+    payload.hostSeenAt = Date.now();
+  }
   payload.updatedAt = serverTimestamp();
   await setDoc(roomDocRef(roomCode), payload);
 }
@@ -92,10 +104,21 @@ export async function deleteActionDoc(roomCode, actionId) {
   await deleteDoc(doc(requireDb(), 'rooms', roomCode, 'actions', actionId));
 }
 
-export async function sendActionDoc(roomCode, payload) {
-  await addDoc(actionsColRef(roomCode), {
-    ...payload,
-    clientTs: Date.now(),
+/**
+ * Each guest owns one inbox document (`actions/{clientId}`) holding its pending
+ * command items. The host keeps a monotonic ack cursor in the room document,
+ * so processed items are pruned on the next guest write without a deleteDoc
+ * write per action.
+ */
+export function actionInboxRef(roomCode, clientId) {
+  return doc(requireDb(), 'rooms', roomCode, 'actions', clientId);
+}
+
+export async function writeActionInbox(roomCode, clientId, items) {
+  await setDoc(actionInboxRef(roomCode, clientId), {
+    clientId,
+    items,
+    updatedAt: serverTimestamp(),
   });
 }
 
@@ -120,34 +143,61 @@ export function subscribePresence(roomCode, onData, onError) {
 }
 
 /**
- * Register RTDB's server-side disconnect cleanup before writing online state.
- * This replaces the Firestore heartbeat document and creates no Firestore
- * writes.
+ * Register RTDB's server-side disconnect cleanup and publish this client's
+ * presence node. Call this when `.info/connected` becomes true (including
+ * reconnects): RTDB drops disconnect handlers whenever the connection ends.
+ */
+export async function registerPresence(roomCode, clientId, data = {}) {
+  const presenceRef = presenceDocRef(roomCode, clientId);
+  await onDisconnect(presenceRef).remove();
+  await writePresence(roomCode, clientId, data);
+}
+
+/**
+ * Refresh the presence node without re-registering `onDisconnect`. Used for
+ * tab wake-up / reconnect edge cases; there is no periodic heartbeat timer.
  */
 export async function writePresence(roomCode, clientId, data = {}) {
   const presenceRef = presenceDocRef(roomCode, clientId);
-  await onDisconnect(presenceRef).remove();
-  await realtimeSet(
-    presenceRef,
-    {
-      clientId,
-      online: true,
-      lastSeen: realtimeServerTimestamp(),
-      ...data,
-    }
+  await realtimeSet(presenceRef, {
+    clientId,
+    online: true,
+    lastSeen: realtimeServerTimestamp(),
+    ...data,
+  });
+}
+
+export function subscribeConnection(onChange, onError) {
+  const connectedRef = realtimeRef(realtimeDb || getDatabase(), '.info/connected');
+  return onValue(
+    connectedRef,
+    (snap) => onChange(snap.val() === true),
+    onError
   );
 }
 
 export async function removePresence(roomCode, clientId) {
+  if (!roomCode || !clientId) return;
   const presenceRef = presenceDocRef(roomCode, clientId);
-  await onDisconnect(presenceRef).cancel();
+  try {
+    await onDisconnect(presenceRef).cancel();
+  } catch {
+    // The handler may already have fired while offline; still try removing.
+  }
   await realtimeRemove(presenceRef);
 }
 
+/** Remove the entire room presence subtree when the last host closes the room. */
+export async function clearRoomPresence(roomCode) {
+  if (!roomCode) return;
+  await realtimeRemove(presenceColRef(roomCode));
+}
+
 /**
- * Atomically promote this client to host when the current host has been
- * silent for longer than `staleMs`. A transaction prevents two guests from
- * claiming the room at the same time.
+ * Atomically promote this client to host when the current host's RTDB
+ * presence node is gone. A transaction prevents two guests from claiming the
+ * room at the same time. `hostSeenAt` is only a short write-grace so a just-
+ * created room or a presence read race cannot steal a live host.
  */
 export async function claimHostIfStale(roomCode, myClientId, staleMs) {
   return runTransaction(requireDb(), async (tx) => {
@@ -158,22 +208,29 @@ export async function claimHostIfStale(roomCode, myClientId, staleMs) {
     const data = snap.data();
     if (data.status === 'CLOSED') return { claimed: false, reason: 'closed' };
     if (data.hostId === myClientId) return { claimed: true, alreadyHost: true };
+    const members = Array.isArray(data.members)
+      ? data.members.map((m) => {
+          if (!m) return m;
+          const isHost = m.clientId === myClientId;
+          return Boolean(m.isHost) === isHost ? m : { ...m, isHost };
+        })
+      : data.members;
     if (!data.hostId) {
-      tx.update(roomRef, { hostId: myClientId, hostSeenAt: Date.now() });
+      tx.update(roomRef, {
+        hostId: myClientId,
+        hostSeenAt: Date.now(),
+        ...(members !== undefined ? { members } : {}),
+      });
       return { claimed: true, previousHostId: null };
     }
 
-    let hostPresenceSeen = 0;
-    // RTDB is authoritative for liveness. A missing node means onDisconnect
-    // already removed the host, while a present node is checked by timestamp.
+    // RTDB presence node existence is authoritative for liveness.
     try {
       const hostPresenceRef = presenceDocRef(roomCode, data.hostId);
       const hostPresence = await new Promise((resolve, reject) => {
         onValue(hostPresenceRef, resolve, reject, { onlyOnce: true });
       });
-      const value = hostPresence.val();
-      hostPresenceSeen = Number(value?.lastSeen) || 0;
-      if (value?.online === true && hostPresenceSeen && Date.now() - hostPresenceSeen <= staleMs) {
+      if (isPresenceEntryOnline(hostPresence.val())) {
         return { claimed: false, reason: 'alive' };
       }
     } catch {
@@ -182,11 +239,16 @@ export async function claimHostIfStale(roomCode, myClientId, staleMs) {
       return { claimed: false, reason: 'presence-error' };
     }
 
-    if (hostPresenceSeen && Date.now() - hostPresenceSeen <= staleMs) {
-      return { claimed: false, reason: 'alive' };
+    const hostSeen = Number(data.hostSeenAt) || 0;
+    if (hostSeen && Date.now() - hostSeen <= staleMs) {
+      return { claimed: false, reason: 'grace' };
     }
 
-    tx.update(roomRef, { hostId: myClientId, hostSeenAt: Date.now() });
+    tx.update(roomRef, {
+      hostId: myClientId,
+      hostSeenAt: Date.now(),
+      ...(members !== undefined ? { members } : {}),
+    });
     return { claimed: true, previousHostId: data.hostId };
   });
 }

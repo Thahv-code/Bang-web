@@ -23,7 +23,34 @@ npm run preview  # xem thử bản build tại dist/index.html
 
 ## Cấu hình Firebase
 
-Project: `bang-boardgame1` (cấu hình trong `src/online/firebase.js`). Firestore cần cho phép đọc/ghi collection `rooms` và subcollection `rooms/{code}/actions`. Nếu gặp lỗi `permission-denied`, ứng dụng sẽ hiển thị gợi ý Rules để dán vào Firebase Console.
+Project: `bang-boardgame1` (cấu hình trong `src/online/firebase.js`).
+
+### Firestore
+
+Firestore cần cho phép đọc/ghi collection `rooms` và subcollection `rooms/{code}/actions` (mỗi khách có một inbox `actions/{clientId}`). Nếu gặp lỗi `permission-denied`, ứng dụng sẽ hiển thị gợi ý Rules để dán vào Firebase Console.
+
+### Realtime Database (hiện diện / onDisconnect)
+
+Bật **Realtime Database** cho project `bang-boardgame1`, chọn vùng **asia-southeast1 (Singapore)** để URL khớp:
+
+`https://bang-boardgame1-default-rtdb.asia-southeast1.firebasedatabase.app`
+
+Dán Rules sau vào tab Rules của Realtime Database (chỉ mở nhánh `presence`):
+
+```json
+{
+  "rules": {
+    "presence": {
+      "$roomCode": {
+        ".read": true,
+        ".write": true
+      }
+    }
+  }
+}
+```
+
+Realtime Database chỉ lưu trạng thái online (`presence/{roomCode}/{clientId}`), được xóa tự động bởi `onDisconnect` khi đóng tab/mất mạng. Trạng thái kết nối được đồng bộ theo sự kiện (lần đầu kết nối, reconnect, quay lại tab), không còn ghi heartbeat mỗi 5 giây. Trạng thái trận đấu, chat và hàng đợi hành động vẫn nằm trên Firestore; mỗi khách chỉ ghi một document inbox `actions/{clientId}` thay vì tạo + xóa từng action.
 
 ## Cấu trúc chính
 
