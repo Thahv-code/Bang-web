@@ -24,7 +24,7 @@ import {
 import { OrientationGate } from './components/OrientationGate.jsx';
 import { PlayerControlArea } from './components/PlayerControlArea.jsx';
 import { PlayerSeat } from './components/PlayerSeat.jsx';
-import { BulletIcon, RoleEmblem } from './components/WesternIcons.jsx';
+import { PixelIcon, RoleEmblem } from './components/WesternIcons.jsx';
 import { LandingScreen, OnlineChatPanel, WaitingRoom } from './components/OnlineLobby.jsx';
 import { useOnlineRoom } from './online/useOnlineRoom.js';
 
@@ -98,8 +98,31 @@ function getSeatPositions(players, viewerId) {
     const rx = n >= 6 ? 42 : 40;
     const ry = n >= 6 ? 41 : 40;
     const xPct = 50 + rx * Math.cos(angle);
-    const yPct = 50 + ry * Math.sin(angle);
-    positions.set(p.id, { xPct, yPct });
+    let yPct = 50 + ry * Math.sin(angle);
+    const nearCenterX = xPct > 25 && xPct < 75;
+    const isTop = yPct < 50;
+    let dense = false;
+
+    if (offset === 0) {
+      // Viewer seat sits above the control panel; compact it and keep it inside the table.
+      yPct = Math.min(yPct, 86);
+      dense = true;
+    } else if (n !== 5 && isTop && nearCenterX) {
+      // Center-column top seats (4/6/7 players) use the dense variant below the header.
+      dense = true;
+      yPct = Math.max(yPct, 14);
+    } else if (n === 5) {
+      // 5-player top seats sit beside the center column and can stay full-size.
+      if (isTop) yPct = Math.max(yPct, 25);
+    } else if (n === 6) {
+      // Spread side pairs apart so full seats never collide on short desktops.
+      yPct = isTop ? 25 : 75;
+    } else if (n === 7) {
+      // 7 players: lift side seats away from top/bottom rows and each other.
+      yPct = isTop ? 27 : 75;
+    }
+
+    positions.set(p.id, { xPct, yPct, dense });
   }
   return positions;
 }
@@ -197,12 +220,12 @@ export default function App() {
     };
   }, []);
 
-  const pushPlayerVfx = useCallback((playerId, text, colorClass) => {
+  const pushPlayerVfx = useCallback((playerId, text, colorClass, icon = 'sparkle') => {
     if (!playerId) return;
     const id = `${Date.now()}_${Math.random()}`;
     setVfxByPlayer((prev) => ({
       ...prev,
-      [playerId]: [...(prev[playerId] || []), { id, text, colorClass }],
+      [playerId]: [...(prev[playerId] || []), { id, text, colorClass, icon }],
     }));
     setTimeout(() => {
       setVfxByPlayer((prev) => ({
@@ -212,7 +235,7 @@ export default function App() {
     }, 1400);
   }, []);
 
-  const pushTracer = useCallback((fromId, toId, color = '#f59e0b') => {
+  const pushTracer = useCallback((fromId, toId, color = '#ffd15c') => {
     const fromPos = seatPositionsRef.current.get(fromId);
     const toPos = seatPositionsRef.current.get(toId);
     if (!fromPos || !toPos) return;
@@ -234,48 +257,38 @@ export default function App() {
       for (const ev of events) {
         switch (ev.type) {
           case 'SHOT_FIRED':
-            pushTracer(ev.attackerId, ev.targetId, '#fbbf24');
+            pushTracer(ev.attackerId, ev.targetId, '#ffd15c');
             break;
           case 'DUEL_STARTED':
-            pushTracer(ev.challengerId, ev.targetId, '#f43f5e');
+            pushTracer(ev.challengerId, ev.targetId, '#b83227');
             break;
           case 'CARD_STOLEN':
             if (ev.thiefId && ev.targetId) {
-              pushTracer(ev.targetId, ev.thiefId, '#38bdf8');
+              pushTracer(ev.targetId, ev.thiefId, '#e6ca91');
               pushPlayerVfx(
                 ev.thiefId,
-                ev.from === 'equipment' ? `🃏 Cướp [${ev.card?.name || 'bài'}]` : '🃏 Cướp 1 lá',
-                'bg-sky-700 text-white border border-sky-300'
+                ev.from === 'equipment' ? `Cướp [${ev.card?.name || 'bài'}]` : 'Cướp 1 lá',
+                'is-parchment',
+                'cards'
               );
             }
             break;
           case 'DAMAGE':
-            pushPlayerVfx(
-              ev.targetId,
-              `-${ev.amount} Máu 💥`,
-              'bg-rose-600 text-white border border-rose-300'
-            );
+            pushPlayerVfx(ev.targetId, `-${ev.amount} Máu`, 'is-red', 'burst');
             break;
           case 'HEAL':
-            pushPlayerVfx(
-              ev.targetId,
-              `+${ev.amount} Máu 🍺`,
-              'bg-emerald-600 text-white border border-emerald-300'
-            );
+            pushPlayerVfx(ev.targetId, `+${ev.amount} Máu`, 'is-green', 'beer');
             break;
           case 'SHOT_MISSED':
             pushPlayerVfx(
               ev.targetId,
-              ev.via === 'Barrel' ? '🛢️ Barrel!' : '💨 Né đòn!',
-              'bg-sky-600 text-white border border-sky-300'
+              ev.via === 'Barrel' ? 'Barrel!' : 'Né đòn!',
+              'is-parchment',
+              ev.via === 'Barrel' ? 'barrel' : 'wind'
             );
             break;
           case 'DYNAMITE_EXPLODED':
-            pushPlayerVfx(
-              ev.playerId,
-              '💣 BÙM! -3',
-              'bg-red-700 text-amber-100 border border-amber-400'
-            );
+            pushPlayerVfx(ev.playerId, 'BÙM! -3', 'is-red', 'bomb');
             setShaking(true);
             setTimeout(() => setShaking(false), 500);
             break;
@@ -286,41 +299,24 @@ export default function App() {
           case 'JAIL_RESULT':
             pushPlayerVfx(
               ev.playerId,
-              ev.escaped ? '🔓 Thoát tù!' : '⛓️ Mất lượt!',
-              ev.escaped
-                ? 'bg-emerald-700 text-white border border-emerald-300'
-                : 'bg-stone-700 text-amber-200 border border-amber-400'
+              ev.escaped ? 'Thoát tù!' : 'Mất lượt!',
+              ev.escaped ? 'is-green' : 'is-parchment',
+              ev.escaped ? 'unlock' : 'jail'
             );
             break;
           case 'PLAYER_ELIMINATED':
-            pushPlayerVfx(
-              ev.playerId,
-              `💀 ${ev.role}`,
-              'bg-black text-red-400 border border-red-500'
-            );
+            pushPlayerVfx(ev.playerId, `${ev.role}`, 'is-dark', 'skull');
             break;
           case 'ABILITY_TRIGGERED':
             if (ev.character) {
-              pushPlayerVfx(
-                ev.playerId,
-                `✨ ${ev.character}`,
-                'bg-amber-800 text-amber-100 border border-amber-400'
-              );
+              pushPlayerVfx(ev.playerId, `${ev.character}`, 'is-orange', 'sparkle');
             }
             break;
           case 'BOUNTY_DRAW':
-            pushPlayerVfx(
-              ev.playerId,
-              `🎁 Thưởng +${ev.count} lá`,
-              'bg-amber-600 text-stone-950 border border-amber-200'
-            );
+            pushPlayerVfx(ev.playerId, `Thưởng +${ev.count} lá`, 'is-amber', 'gift');
             break;
           case 'SHERIFF_PENALTY':
-            pushPlayerVfx(
-              ev.playerId,
-              '⚖️ Mất toàn bộ bài!',
-              'bg-red-900 text-red-100 border border-red-400'
-            );
+            pushPlayerVfx(ev.playerId, 'Mất toàn bộ bài!', 'is-red', 'scale');
             break;
           default:
             break;
@@ -849,18 +845,18 @@ export default function App() {
   // ---------------------------------------------------------------------------
   if (!view || !humanPlayer) {
     return (
-      <div className="min-h-screen wood-surface flex items-center justify-center p-6">
-        <div className="rounded-2xl border-2 border-amber-500 bg-[#24140b] px-6 py-5 text-center shadow-2xl">
-          <div className="text-3xl">🤠</div>
-          <div className="mt-2 font-western text-xl text-amber-300">Đang vào bàn đấu...</div>
-          <div className="mt-1 text-xs text-amber-100/70">Đồng bộ trạng thái ván chơi...</div>
+      <div className="px-loading">
+        <div className="px-loading-panel">
+          <div className="px-loading-logo">BANG!</div>
+          <div className="px-loading-text">Đang vào bàn đấu...</div>
+          <div className="px-loading-sub">Đồng bộ trạng thái ván chơi...</div>
           {isOnlineSession && (
             <button
               type="button"
               onClick={handleLeaveOnline}
-              className="mt-4 px-4 py-2 rounded-xl bg-red-900/85 hover:bg-red-800 border border-red-500/60 text-xs font-bold text-red-100 cursor-pointer"
+              className="px-btn px-btn-red px-btn-sm mt-4"
             >
-              🚪 Rời phòng
+              RỜI PHÒNG
             </button>
           )}
         </div>
@@ -886,69 +882,74 @@ export default function App() {
     <div className={`h-[100dvh] max-h-[100dvh] overflow-hidden wood-surface flex flex-col ${shaking ? 'animate-shake' : ''}`}>
       <OrientationGate />
       {/* Top Bar */}
-      <header className="w-full h-[36px] shrink-0 border-b border-amber-800/60 bg-[#150b05]/95 backdrop-blur-md px-2 sm:px-4 py-1 z-30">
-        <div className="max-w-[1360px] mx-auto flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <div className="hidden sm:block px-2 py-0.5 rounded-md bg-gradient-to-b from-amber-500 to-amber-700 text-stone-950 font-western text-sm shadow border border-amber-200">
-              BANG!
-            </div>
+      <header className="px-game-header">
+        <div className="px-game-header-inner">
+          <div className="px-game-header-left">
+            <div className="px-logo px-logo-sm">BANG!</div>
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-1 text-[clamp(9px,1.5vh,12px)] font-display font-bold text-amber-200">
-                <span className="truncate">Cao Bồi Miền Tây • {view.playerCount} Người</span>
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="px-game-title">
+                  Cao Bồi Miền Tây • {view.playerCount}
+                </span>
                 {isOnlineSession && (
-                  <span className="px-1.5 py-0.5 rounded-full bg-emerald-950/85 border border-emerald-500/60 text-[9px] font-sans font-bold text-emerald-200">
-                    🌐 {onlineRoom.roomCode} · {online.isHost ? 'Host' : 'Guest'}
+                  <span className="px-chip px-chip-green px-chip-xs">
+                    {onlineRoom.roomCode}
+                    <span className="hidden sm:inline">
+                      · {online.isHost ? 'HOST' : 'GUEST'}
+                    </span>
                   </span>
                 )}
               </div>
-              <div className="hidden sm:block text-[9px] text-amber-200/70">
+              <div className="px-game-sub hidden sm:block">
                 Lượt #{view.turnNumber} • Còn sống: <b>{aliveCount}/{view.playerCount}</b>
               </div>
             </div>
-            <div className="hidden sm:flex items-center gap-1 text-[10px] text-amber-100/90">
-              <RoleEmblem role={humanPlayer.role} className="w-3.5 h-3.5" />
-              <span>{humanPlayer.hp}/{humanPlayer.maxHp} HP</span>
-            </div>
-            <div className="sm:hidden flex items-center gap-1 text-[9px] text-amber-100/90 shrink-0">
-              <span>{humanPlayer.role || '—'}</span>
-              <span className="text-emerald-300">♥{humanPlayer.hp}</span>
-            </div>
+            <span className="px-chip px-chip-amber px-chip-sm hidden md:inline-flex">
+              <RoleEmblem role={humanPlayer.role} className="px-icon-sm" />
+              {humanPlayer.hp}/{humanPlayer.maxHp} HP
+            </span>
+            <span className="px-chip px-chip-amber px-chip-xs md:hidden">
+              HP {humanPlayer.hp}
+            </span>
           </div>
 
-          <div className="flex items-center gap-1">
+          <div className="px-game-header-right">
             {isOnlineSession && (
-              <button type="button" onClick={copyInvite}
-                className="min-h-[28px] px-1.5 rounded border border-amber-700/70 bg-stone-900 text-[9px] font-bold text-amber-200 cursor-pointer">
-                {copiedInvite ? '✅ Đã chép' : '🔗 Mời'}
+              <button
+                type="button"
+                onClick={copyInvite}
+                className="px-btn px-btn-wood px-btn-sm hidden sm:inline-flex"
+              >
+                {copiedInvite ? 'ĐÃ CHÉP' : 'MỜI'}
               </button>
             )}
-            <span className={`hidden sm:inline-flex px-1.5 py-0.5 rounded border text-[9px] font-bold ${online.dbReady ? 'border-emerald-600/60 text-emerald-300' : 'border-rose-600/60 text-rose-300'}`}>
-              {online.dbReady ? '● Firebase' : '○ Offline'}
+            <span
+              className={`px-db hidden lg:inline-flex ${online.dbReady ? 'is-online' : 'is-offline'}`}
+            >
+              {online.dbReady ? 'FIREBASE' : 'OFFLINE'}
             </span>
-            <span className={`px-1.5 py-0.5 rounded border font-bold tabular-nums text-[clamp(10px,1.7vh,13px)] ${
-              humanPending ? 'border-rose-400 bg-rose-950 text-rose-200' : 'border-amber-600/60 bg-stone-900 text-amber-200'
-            }`}>
-              {humanPending ? `⚡ ${pendingSeconds}s` : mainTurn ? `⏱ ${turnSeconds ?? TURN_TIMEOUT_SEC}s` : '—'}
+            <span className={`px-timer ${humanPending ? 'is-pending' : ''}`}>
+              {humanPending
+                ? `${pendingSeconds}s`
+                : mainTurn
+                  ? `${turnSeconds ?? TURN_TIMEOUT_SEC}s`
+                  : '--'}
             </span>
-          <div className="hidden sm:flex flex-wrap items-center gap-2">
+
             {/* Bot Speed Control */}
             {(!isOnlineSession || online.isHost) && (
-              <div className="hidden sm:flex items-center gap-1 bg-stone-900/90 border border-amber-800/60 rounded-lg px-2 py-1 text-[11px]">
-                <span className="text-amber-200/75 mr-1">Tốc độ AI:</span>
+              <div className="px-speed hidden lg:flex">
+                <span className="px-speed-label">AI</span>
                 {[
-                  { label: 'Chậm', ms: 1050 },
-                  { label: 'Vừa', ms: 650 },
-                  { label: 'Nhanh', ms: 300 },
+                  { label: 'CHẬM', ms: 1050 },
+                  { label: 'VỪA', ms: 650 },
+                  { label: 'NHANH', ms: 300 },
                 ].map((s) => (
                   <button
                     key={s.ms}
                     type="button"
                     onClick={() => handleSpeedChange(s.ms)}
-                    className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
-                      botDelayMs === s.ms
-                        ? 'bg-amber-600 text-stone-950'
-                        : 'text-amber-200 hover:bg-stone-800'
-                    }`}
+                    className={`px-speed-btn ${botDelayMs === s.ms ? 'is-active' : ''}`}
                   >
                     {s.label}
                   </button>
@@ -960,76 +961,77 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setShowChat((v) => !v)}
-                className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold cursor-pointer transition-colors ${
-                  showChat
-                    ? 'bg-amber-600 border-amber-300 text-stone-950'
-                    : 'bg-stone-900 hover:bg-stone-800 border-amber-800/70 text-amber-200'
+                className={`px-btn px-btn-sm hidden md:inline-flex ${
+                  showChat ? 'px-btn-green' : 'px-btn-wood'
                 }`}
                 title="Bật/Tắt trò chuyện trong phòng"
               >
-                💬 Chat ({onlineChats.length})
+                CHAT
               </button>
             )}
 
             <button
               type="button"
               onClick={toggleMute}
-              className="px-2.5 py-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 border border-amber-800/70 text-xs font-bold text-amber-200 cursor-pointer"
+              className="px-btn px-btn-wood px-btn-sm"
               title="Bật/Tắt âm thanh súng đạn & hiệu ứng"
             >
-              {muted ? '🔇 Tắt tiếng' : '🔊 Âm thanh'}
+              {muted ? 'TẮT' : 'ÂM'}
             </button>
 
             <button
               type="button"
               onClick={() => setShowRules(true)}
-              className="px-3 py-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 border border-amber-700/70 text-xs font-bold text-amber-200 cursor-pointer"
+              className="px-btn px-btn-wood px-btn-sm hidden md:inline-flex"
             >
-              📖 Luật &amp; Nhân Vật
+              LUẬT
             </button>
 
             {isOnlineSession ? (
               <button
                 type="button"
                 onClick={handleLeaveOnline}
-                className="px-3 py-1.5 rounded-lg bg-red-900/85 hover:bg-red-800 border border-red-500/60 text-xs font-bold text-red-100 cursor-pointer"
+                className="px-btn px-btn-red px-btn-sm"
               >
-                🚪 Rời phòng
+                RỜI
               </button>
             ) : (
               <>
                 <button
                   type="button"
                   onClick={handleExitOffline}
-                  className="px-3 py-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 border border-emerald-700/70 text-xs font-bold text-emerald-200 cursor-pointer"
+                  className="px-btn px-btn-wood px-btn-sm"
                 >
-                  🌐 Sảnh Online
+                  SẢNH
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowSetup(true)}
-                  className="px-3 py-1.5 rounded-lg bg-gradient-to-b from-amber-500 to-amber-700 hover:from-amber-400 hover:to-amber-600 border border-amber-300/70 text-xs font-bold text-stone-950 shadow cursor-pointer"
+                  className="px-btn px-btn-sm"
                 >
-                  ⚙️ Ván Mới
+                  VÁN MỚI
                 </button>
               </>
             )}
-          </div>
           </div>
         </div>
       </header>
 
       {/* Online game error toast */}
       {isOnlineSession && online.error && (
-        <div className="fixed top-20 right-3 z-[65] max-w-sm rounded-xl border-2 border-red-500/80 bg-red-950/95 p-3 text-red-100 shadow-2xl">
-          <div className="flex items-start justify-between gap-2">
-            <div className="text-xs font-semibold leading-relaxed">⚠️ {online.error}</div>
+        <div className="px-toast-error">
+          <div className="px-toast-error-row">
+            <div className="px-toast-error-text">
+              <PixelIcon name="warning" className="px-icon-sm" />
+              <span>{online.error}</span>
+            </div>
             <button
               type="button"
               onClick={online.clearError}
-              className="px-1.5 py-0.5 rounded bg-red-800 hover:bg-red-700 text-[10px] font-bold text-white cursor-pointer"
+              className="px-icon-btn"
+              aria-label="Đóng thông báo lỗi"
             >
-              ✕
+              <PixelIcon name="close" className="px-icon-xs" />
             </button>
           </div>
         </div>
@@ -1037,23 +1039,23 @@ export default function App() {
 
       {/* Reaction countdown banner */}
       {humanPending && (
-        <div className="fixed top-16 sm:top-20 left-1/2 -translate-x-1/2 z-[70] w-[280px] sm:w-[330px] pointer-events-none">
-          <div className="rounded-2xl border-2 border-rose-400 bg-red-950/95 px-3.5 py-2.5 shadow-2xl text-rose-50">
-            <div className="flex items-center justify-between text-xs font-bold">
-              <span>⏳ Đang chờ phản hồi của bạn...</span>
-              <span className="tabular-nums">{pendingSeconds}s</span>
+        <div className="px-reaction-banner">
+          <div className="px-reaction-box">
+            <div className="px-reaction-head">
+              <span className="px-reaction-title">
+                <PixelIcon name="hourglass" className="px-icon-sm" /> Đang chờ phản hồi của bạn...
+              </span>
+              <span className="px-reaction-time">{pendingSeconds}s</span>
             </div>
-            <div className="mt-1.5 h-1.5 rounded-full bg-black/50 overflow-hidden">
+            <div className="px-progress">
               <div
-                className={`h-full transition-all duration-300 ${
-                  pendingSeconds <= 5 ? 'bg-rose-500' : 'bg-gradient-to-r from-amber-400 to-rose-400'
-                }`}
+                className={`px-progress-fill ${pendingSeconds <= 5 ? 'is-danger' : ''}`}
                 style={{
                   width: `${Math.max(0, Math.min(100, (pendingSeconds / REACTION_TIMEOUT_SEC) * 100))}%`,
                 }}
               />
             </div>
-            <div className="mt-1 text-[10px] text-rose-200/75 text-center">
+            <div className="px-reaction-note">
               Hết giờ hệ thống sẽ tự động chọn mặc định
             </div>
           </div>
@@ -1062,16 +1064,16 @@ export default function App() {
 
       {/* Main Circular Table Arena */}
       <main className="flex-1 min-h-0 w-full max-w-[1500px] mx-auto px-1 sm:px-3 py-1 flex flex-col items-center justify-center overflow-hidden">
-        {/* Desktop/Tablet Circular Table */}
-        <div className="hidden md:flex relative w-full max-w-[1460px] h-full max-h-[56dvh] rounded-[48%] saloon-table items-center justify-center">
-          {/* Decorative inner brass table ring */}
-          <div className="pointer-events-none absolute inset-6 rounded-[46%] border border-amber-500/20" />
+        {/* Desktop/Tablet Table */}
+        <div className="px-table">
+          {/* Decorative inner frame */}
+          <div className="px-table-ring" aria-hidden="true" />
 
           {/* Bullet / Action SVG Tracer Layer */}
           <svg
             viewBox="0 0 100 100"
             preserveAspectRatio="none"
-            className="pointer-events-none absolute inset-0 w-full h-full z-30"
+            className="px-tracer-layer"
           >
             {tracers.map((t) => (
               <g key={t.id}>
@@ -1081,12 +1083,18 @@ export default function App() {
                   x2={t.x2}
                   y2={t.y2}
                   stroke={t.color}
-                  strokeWidth="0.65"
-                  strokeLinecap="round"
+                  strokeWidth="0.8"
+                  strokeLinecap="butt"
                   pathLength="100"
                   className="animate-bullet-trace"
                 />
-                <circle cx={t.x2} cy={t.y2} r="1.4" fill={t.color} opacity="0.85" />
+                <rect
+                  x={t.x2 - 1.5}
+                  y={t.y2 - 1.5}
+                  width="3"
+                  height="3"
+                  fill={t.color}
+                />
               </g>
             ))}
           </svg>
@@ -1117,6 +1125,7 @@ export default function App() {
                 vfxPopups={vfxByPlayer[p.id] || []}
                 onSelectTarget={handleSelectTarget}
                 onInspectCharacter={setInspectedChar}
+                dense={pos.dense}
                 positionStyle={{
                   left: `${pos.xPct}%`,
                   top: `${pos.yPct}%`,
@@ -1127,21 +1136,25 @@ export default function App() {
         </div>
 
         {/* Mobile Responsive Fallback Layout (< md) */}
-        <div className="md:hidden w-full h-full min-h-0 flex flex-col items-center gap-1 py-0 overflow-hidden">
-          <div className={`w-full shrink-0 px-2 py-0.5 rounded border text-[clamp(9px,2.7vh,12px)] font-semibold truncate ${
-            humanPending
-              ? 'bg-rose-950/90 border-rose-400 text-rose-100'
-              : mainTurn
-                ? 'bg-amber-950/90 border-amber-500 text-amber-100'
-                : 'bg-stone-900/90 border-amber-800/70 text-amber-200'
+        <div className="px-mobile-layout md:hidden w-full h-full min-h-0 flex flex-col items-center gap-1 py-0 overflow-hidden">
+          <div className={`px-mobile-status ${
+            humanPending ? 'is-pending' : mainTurn ? 'is-turn' : 'is-idle'
           }`}>
-            {humanPending
-              ? `⚡ Đang chờ phản hồi — ${pendingSeconds}s`
-              : mainTurn
-                ? `🤠 Lượt của ${activeTurnOwner?.name || 'bạn'} — ${turnSeconds ?? TURN_TIMEOUT_SEC}s`
-                : `⏳ Đang đến lượt ${activeTurnOwner?.name || 'đối thủ'}`}
+            {humanPending ? (
+              <>
+                <PixelIcon name="bolt" className="px-icon-xs" /> Đang chờ phản hồi — {pendingSeconds}s
+              </>
+            ) : mainTurn ? (
+              <>
+                <PixelIcon name="cowboy" className="px-icon-xs" /> Lượt của {activeTurnOwner?.name || 'bạn'} — {turnSeconds ?? TURN_TIMEOUT_SEC}s
+              </>
+            ) : (
+              <>
+                <PixelIcon name="hourglass" className="px-icon-xs" /> Đang đến lượt {activeTurnOwner?.name || 'đối thủ'}
+              </>
+            )}
           </div>
-          <div className="mobile-opponents w-full h-[20dvh] min-h-0 flex items-start gap-1.5 overflow-x-auto overflow-y-hidden px-1 pb-1">
+          <div className="mobile-opponents w-full min-h-0 flex items-start gap-2 overflow-x-auto overflow-y-hidden px-1 pb-1">
             {view.players.filter((p) => p.id !== viewerId).map((p) => (
               <PlayerSeat
                 key={p.id}
@@ -1208,7 +1221,7 @@ export default function App() {
 
       {/* Floating Online Chat Dock */}
       {isOnlineSession && showChat && (
-        <div className="fixed right-3 bottom-3 z-40 w-[300px] max-w-[calc(100vw-1.5rem)] shadow-2xl">
+        <div className="px-chat-dock">
           <OnlineChatPanel
             chats={onlineChats}
             clientId={online.clientId}

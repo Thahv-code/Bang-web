@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { isRedSuit, SUIT_SYMBOLS } from '../engine/constants.js';
+import { PixelIcon, renderPixelText } from './WesternIcons.jsx';
 import { PlayingCard } from './PlayingCard.jsx';
 
 export function CenterTable({
@@ -16,25 +17,25 @@ export function CenterTable({
   const [showDiscards, setShowDiscards] = useState(false);
 
   useEffect(() => {
-    logEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    logEndRef.current?.scrollIntoView({ behavior: 'auto', block: 'nearest' });
   }, [actionLog.length]);
 
-  const logCategoryStyle = (cat) => {
+  const logCategoryClass = (cat) => {
     switch (cat) {
       case 'combat':
-        return 'text-rose-200 border-l-2 border-rose-500 pl-2';
+        return 'is-combat';
       case 'heal':
-        return 'text-emerald-200 border-l-2 border-emerald-500 pl-2';
+        return 'is-heal';
       case 'check':
-        return 'text-amber-200 border-l-2 border-amber-400 pl-2';
+        return 'is-check';
       case 'ability':
-        return 'text-sky-200 border-l-2 border-sky-400 pl-2';
+        return 'is-ability';
       case 'death':
-        return 'text-red-300 font-bold border-l-2 border-red-600 pl-2 bg-red-950/35 py-0.5 rounded-r';
+        return 'is-death';
       case 'system':
-        return 'text-amber-300/95 font-semibold';
+        return 'is-system';
       default:
-        return 'text-stone-200/90';
+        return 'is-default';
     }
   };
 
@@ -43,85 +44,57 @@ export function CenterTable({
     : null;
 
   return (
-    <div className="relative z-10 w-[clamp(270px,27vw,380px)] flex flex-col items-center gap-1.5 px-2">
+    <div className="px-center-table">
       {/* Piles Row: Draw Pile + Draw Check Spotlight + Discard Pile */}
-      <div className="flex items-center justify-center gap-2.5 sm:gap-4 w-full">
+      <div className="px-piles-row">
         {/* Draw Pile */}
-        <div className="flex flex-col items-center">
-          <div className="relative w-[64px] h-[88px] sm:w-[72px] sm:h-[100px] rounded-lg border-2 border-amber-600/80 bg-gradient-to-br from-[#5c2c12] via-[#3c1c0a] to-[#231005] shadow-[3px_3px_0_#120803,0_6px_16px_rgba(0,0,0,0.65)] flex flex-col items-center justify-center select-none">
-            <div className="w-[82%] h-[84%] rounded border border-amber-400/35 flex flex-col items-center justify-center gap-0.5 bg-[radial-gradient(circle,rgba(212,161,62,0.16),transparent)]">
-              <span className="font-western text-amber-300 text-[11px] tracking-wider">BANG!</span>
-              <span className="text-[8px] text-amber-200/80 uppercase tracking-widest">Bài Rút</span>
-              <span className="mt-0.5 px-1.5 py-0.5 rounded-full bg-black/55 border border-amber-500/60 text-[10px] font-bold text-amber-200">
-                {deckCount} lá
-              </span>
+        <div className="px-pile-col">
+          <div className="px-draw-pile">
+            <div className="px-draw-pile-inner">
+              <span className="px-draw-logo">BANG!</span>
+              <span className="px-draw-label">Bài Rút</span>
+              <span className="px-draw-count">{deckCount} lá</span>
             </div>
           </div>
-          <span className="mt-0.5 text-[9px] text-amber-200/75 font-semibold uppercase tracking-wider">
-            Chồng Rút
-          </span>
+          <span className="px-pile-label">Chồng Rút</span>
         </div>
 
         {/* Center Draw Check Spotlight */}
         {lastDrawCheck?.card ? (
-          <div className="flex flex-col items-center max-w-[120px]">
-            <div
-              className={`px-2 py-1.5 rounded-lg border-2 text-center shadow-lg transition-all ${
-                lastDrawCheck.success
-                  ? 'bg-emerald-950/90 border-emerald-400/80 text-emerald-100'
-                  : 'bg-rose-950/90 border-rose-400/80 text-rose-100'
-              }`}
-            >
-              <div className="text-[8.5px] uppercase tracking-wider font-bold opacity-85">
-                Kiểm tra: {lastDrawCheck.reason}
-              </div>
-              {checkPlayer && (
-                <div className="text-[9px] truncate text-amber-200 font-semibold">
-                  {checkPlayer.name}
-                </div>
-              )}
-              <div className="my-0.5 mx-auto w-9 h-12 rounded parchment-card border border-amber-900 flex flex-col items-center justify-center shadow">
-                <span
-                  className={`text-xs font-bold leading-none ${
-                    isRedSuit(lastDrawCheck.card) ? 'text-red-700' : 'text-stone-900'
-                  }`}
-                >
+          <div className="px-check-wrap">
+            <div className={`px-check-box ${lastDrawCheck.success ? 'is-success' : 'is-fail'}`}>
+              <div className="px-check-reason">Kiểm tra: {lastDrawCheck.reason}</div>
+              {checkPlayer && <div className="px-check-player">{checkPlayer.name}</div>}
+              <div className="px-mini-card">
+                <span className={`px-mini-rank ${isRedSuit(lastDrawCheck.card) ? 'is-red' : ''}`}>
                   {lastDrawCheck.card.rank}
                 </span>
-                <span
-                  className={`text-sm leading-none ${
-                    isRedSuit(lastDrawCheck.card) ? 'text-red-700' : 'text-stone-900'
-                  }`}
-                >
+                <span className={`px-mini-suit ${isRedSuit(lastDrawCheck.card) ? 'is-red' : ''}`}>
                   {SUIT_SYMBOLS[lastDrawCheck.card.suit] || ''}
                 </span>
               </div>
-              <div className="text-[9px] font-bold leading-tight">
-                {lastDrawCheck.label}
-              </div>
+              <div className="px-check-label">{renderPixelText(lastDrawCheck.label)}</div>
             </div>
           </div>
         ) : (
-          <div className="hidden sm:flex flex-col items-center justify-center text-center px-1 opacity-65">
-            <div className="text-base">🤠</div>
-            <div className="text-[9px] font-display uppercase tracking-widest text-amber-300">
-              High Noon
-            </div>
+          <div className="px-high-noon">
+            <PixelIcon name="cowboy" className="px-icon-lg" />
+            <div className="px-high-noon-text">High Noon</div>
           </div>
         )}
 
         {/* Discard Pile */}
-        <div className="flex flex-col items-center relative">
+        <div className="px-pile-col px-discard-col">
           {topDiscard ? (
             <div
               onClick={() => setShowDiscards((s) => !s)}
               title="Nhấn để xem các lá bài vừa bỏ"
-              className="cursor-pointer"
+              className="px-discard-click"
             >
               <PlayingCard card={topDiscard} size="mini" />
             </div>
           ) : (
-            <div className="w-[64px] h-[88px] sm:w-[72px] sm:h-[100px] rounded-lg border-2 border-dashed border-amber-700/45 bg-black/25 flex flex-col items-center justify-center text-center p-2 text-[9px] text-amber-200/50">
+            <div className="px-discard-empty">
               <span>Chồng Bỏ</span>
               <span>(Trống)</span>
             </div>
@@ -129,35 +102,29 @@ export function CenterTable({
           <button
             type="button"
             onClick={() => setShowDiscards((s) => !s)}
-            className="mt-0.5 text-[9px] text-amber-200/80 hover:text-amber-100 font-semibold uppercase tracking-wider cursor-pointer"
+            className="px-pile-label px-pile-label-btn"
           >
             Chồng Bỏ ({discardCount})
           </button>
 
           {showDiscards && recentDiscards.length > 0 && (
-            <div className="absolute top-0 left-full ml-2 z-50 w-48 bg-[#1c1008]/95 border border-amber-600/70 rounded-lg p-2 shadow-2xl">
-              <div className="flex items-center justify-between border-b border-amber-800/60 pb-1 mb-1">
-                <span className="text-[11px] font-bold text-amber-200">Bài bỏ gần đây</span>
+            <div className="px-discard-popover">
+              <div className="px-discard-popover-head">
+                <span className="px-discard-popover-title">Bài bỏ gần đây</span>
                 <button
                   type="button"
                   onClick={() => setShowDiscards(false)}
-                  className="text-xs text-amber-400 hover:text-amber-200"
+                  className="px-icon-btn"
+                  aria-label="Đóng danh sách bài bỏ"
                 >
-                  ✕
+                  <PixelIcon name="close" className="px-icon-xs" />
                 </button>
               </div>
-              <div className="space-y-1 max-h-36 overflow-y-auto text-[10px]">
+              <div className="px-discard-list">
                 {recentDiscards.map((c, idx) => (
-                  <div
-                    key={`${c.id}_${idx}`}
-                    className="flex items-center justify-between bg-stone-900/80 px-2 py-0.5 rounded text-amber-100"
-                  >
-                    <span className="truncate font-medium">{c.name}</span>
-                    <span
-                      className={`font-bold shrink-0 ${
-                        isRedSuit(c) ? 'text-red-400' : 'text-stone-300'
-                      }`}
-                    >
+                  <div key={`${c.id}_${idx}`} className="px-discard-row">
+                    <span className="px-discard-name">{c.name}</span>
+                    <span className={`px-discard-suit ${isRedSuit(c) ? 'is-red' : ''}`}>
                       {c.rank}
                       {SUIT_SYMBOLS[c.suit] || ''}
                     </span>
@@ -170,17 +137,17 @@ export function CenterTable({
       </div>
 
       {/* Live Action Log */}
-      <div className="w-full rounded-lg bg-[#130a04]/85 border border-amber-800/60 shadow-inner overflow-hidden">
-        <div className="px-2 py-0.5 bg-[#26150a]/90 border-b border-amber-800/50 flex items-center justify-between">
-          <span className="text-[9.5px] font-display font-bold uppercase tracking-wider text-amber-300">
-            📜 ACTION LOG
+      <div className="px-action-log">
+        <div className="px-action-log-head">
+          <span className="px-action-log-title">
+            <PixelIcon name="scroll" className="px-icon-xs" /> ACTION LOG
           </span>
-          <span className="text-[9px] text-amber-200/60">Thời gian thực</span>
+          <span className="px-action-log-sub">Thời gian thực</span>
         </div>
-        <div className="h-[clamp(46px,7.2dvh,76px)] overflow-y-auto px-2 py-1 space-y-0.5 text-[10px] leading-snug">
+        <div className="px-action-log-body">
           {actionLog.map((entry) => (
-            <div key={entry.id} className={logCategoryStyle(entry.category)}>
-              {entry.text}
+            <div key={entry.id} className={`px-log-line ${logCategoryClass(entry.category)}`}>
+              {renderPixelText(entry.text)}
             </div>
           ))}
           <div ref={logEndRef} />

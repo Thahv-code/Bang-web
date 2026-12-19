@@ -5,7 +5,7 @@ import {
   ROLES,
 } from '../engine/constants.js';
 import { PlayingCard } from './PlayingCard.jsx';
-import { CardArtIcon, RoleEmblem } from './WesternIcons.jsx';
+import { RoleEmblem } from './WesternIcons.jsx';
 
 async function copyText(text) {
   try {
@@ -32,7 +32,7 @@ async function copyText(text) {
 }
 
 function LobbyTopBar({
-  badgeText = '🟢 Online: Firebase (bang-boardgame1)',
+  badgeText = 'Online: Firebase (bang-boardgame1)',
   badgeTone = 'online',
   roomCode = '',
   muted = false,
@@ -42,56 +42,42 @@ function LobbyTopBar({
 }) {
   const badgeClass =
     badgeTone === 'online'
-      ? 'bg-emerald-950/90 text-emerald-300 border-emerald-500/70'
+      ? 'px-chip-green'
       : badgeTone === 'offline'
-        ? 'bg-amber-950/90 text-amber-300 border-amber-500/70'
-        : 'bg-red-950/90 text-red-300 border-red-500/70';
+        ? 'px-chip-amber'
+        : 'px-chip-red';
+  const dotClass = badgeTone === 'online' ? '' : 'is-off';
 
   return (
-    <header className="w-full border-b border-amber-800/60 bg-[#150b05]/95 backdrop-blur-md px-3 sm:px-6 py-2.5 sticky top-0 z-30">
-      <div className="max-w-[1280px] mx-auto flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="px-2.5 py-1 rounded-lg bg-gradient-to-b from-amber-500 to-amber-700 text-stone-950 font-western text-lg sm:text-xl shadow border border-amber-200">
-            BANG!
-          </div>
+    <header className="px-topbar">
+      <div className="px-topbar-inner">
+        <div className="px-topbar-left">
+          <div className="px-logo">BANG!</div>
           <div className="hidden sm:block leading-tight">
-            <div className="text-xs font-display font-bold text-amber-200">
-              Cao Bằng Miền Tây
-            </div>
-            <div className="text-[10px] text-amber-200/65">Spaghetti Western Card Game</div>
+            <div className="px-topbar-title">Cao Bồi Miền Tây</div>
+            <div className="px-topbar-sub">Spaghetti Western Card Game</div>
           </div>
-          <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${badgeClass}`}>
+          <span className={`px-chip ${badgeClass}`}>
+            <span className={`px-status-dot ${dotClass}`} aria-hidden="true" />
             {badgeText}
           </span>
           {roomCode && (
-            <span className="text-xs font-bold bg-amber-900/90 text-amber-200 px-2.5 py-0.5 rounded border border-amber-500/60">
-              Phòng: <span className="font-western tracking-widest text-amber-300">{roomCode}</span>
+            <span className="px-chip px-chip-amber">
+              Phòng <b>{roomCode}</b>
             </span>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={onToggleMute}
-            className="px-2.5 py-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 border border-amber-800/70 text-xs font-bold text-amber-200 cursor-pointer"
-          >
-            {muted ? '🔇 Tắt tiếng' : '🔊 Âm thanh'}
+        <div className="px-topbar-actions">
+          <button type="button" onClick={onToggleMute} className="px-btn px-btn-wood">
+            {muted ? 'TẮT TIẾNG' : 'ÂM THANH'}
           </button>
-          <button
-            type="button"
-            onClick={onOpenRules}
-            className="px-2.5 py-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 border border-amber-800/70 text-xs font-bold text-amber-200 cursor-pointer"
-          >
-            📖 Luật &amp; Nhân Vật
+          <button type="button" onClick={onOpenRules} className="px-btn px-btn-wood">
+            LUẬT
           </button>
           {onLeave && (
-            <button
-              type="button"
-              onClick={onLeave}
-              className="px-2.5 py-1.5 rounded-lg bg-red-900/80 hover:bg-red-800 border border-red-500/50 text-xs font-bold text-red-100 cursor-pointer"
-            >
-              🚪 Rời phòng
+            <button type="button" onClick={onLeave} className="px-btn px-btn-red">
+              RỜI PHÒNG
             </button>
           )}
         </div>
@@ -103,24 +89,20 @@ function LobbyTopBar({
 function ErrorBanner({ error, showRulesHint = false, onDismiss }) {
   if (!error) return null;
   return (
-    <div className="rounded-xl border-2 border-red-500/80 bg-red-950/95 p-4 text-red-100 shadow-lg space-y-2 text-left">
-      <div className="flex items-start justify-between gap-3">
-        <div className="font-bold text-sm text-red-200">🚨 Lỗi Kết Nối / Hành Động</div>
+    <div className="px-error space-y-2 text-left">
+      <div className="flex items-start justify-between gap-4">
+        <div className="px-error-title">Lỗi kết nối / hành động</div>
         {onDismiss && (
-          <button
-            type="button"
-            onClick={onDismiss}
-            className="px-2 py-0.5 rounded bg-red-800 hover:bg-red-700 text-xs text-white cursor-pointer"
-          >
-            Đóng
+          <button type="button" onClick={onDismiss} className="px-btn px-btn-parchment px-btn-sm">
+            ĐÓNG
           </button>
         )}
       </div>
-      <p className="text-xs leading-relaxed">{error}</p>
+      <p className="px-error-text">{error}</p>
       {showRulesHint && (
-        <div className="bg-black/50 p-2.5 rounded-lg border border-red-500/50 text-[11px] font-mono text-amber-200 overflow-x-auto">
-          <div className="text-red-300 font-sans font-semibold mb-1">
-            💡 Mở Firebase Console → Firestore Database → tab Rules và dán đoạn sau rồi bấm Publish:
+        <div className="px-error-code">
+          <div className="px-error-code-title">
+            Mở Firebase Console → Firestore Database → tab Rules, dán đoạn sau rồi bấm Publish:
           </div>
           <pre className="whitespace-pre">{`rules_version = '2';
 service cloud.firestore {
@@ -175,38 +157,31 @@ export function LandingScreen({
   };
 
   return (
-    <div className="min-h-screen wood-surface flex flex-col">
+    <div className="px-screen min-h-screen flex flex-col">
       <LobbyTopBar
-        badgeText={dbReady ? '🟢 Online: Firebase (bang-boardgame1)' : '🔴 Firebase chưa sẵn sàng'}
+        badgeText={dbReady ? 'Online: Firebase (bang-boardgame1)' : 'Firebase chưa sẵn sàng'}
         badgeTone={dbReady ? 'online' : 'offline'}
         muted={muted}
         onToggleMute={onToggleMute}
         onOpenRules={onOpenRules}
       />
 
-      <main className="flex-1 w-full max-w-[1280px] mx-auto px-3 sm:px-5 py-6 lg:py-10 flex items-center justify-center">
-        <div className="w-full grid grid-cols-1 lg:grid-cols-[1.05fr_0.95fr] gap-5 lg:gap-8 items-stretch">
+      <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-6 py-8 flex items-center justify-center">
+        <div className="w-full grid grid-cols-1 lg:grid-cols-[1.05fr_0.95fr] gap-4 lg:gap-8 items-stretch">
           {/* Hero / Western visual */}
-          <section className="relative rounded-3xl border-2 border-amber-700/70 bg-[radial-gradient(circle_at_50%_35%,#3b2110_0%,#211108_58%,#120803_100%)] p-5 sm:p-8 overflow-hidden shadow-2xl flex flex-col justify-between min-h-[360px]">
-            <div className="pointer-events-none absolute inset-0 opacity-40 [background-image:repeating-linear-gradient(90deg,rgba(255,210,150,0.05)_0px,rgba(255,210,150,0.05)_2px,transparent_2px,transparent_54px)]" />
+          <section className="px-hero flex flex-col justify-between min-h-[360px]">
             <div className="relative">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-900/70 border border-amber-500/50 text-[11px] font-bold tracking-widest uppercase text-amber-200">
-                Spaghetti Western Online Multiplayer
-              </div>
-              <h1 className="mt-3 font-western text-4xl sm:text-5xl lg:text-6xl text-amber-300 drop-shadow-[0_4px_0_rgba(0,0,0,0.45)] tracking-wide">
-                BANG!
-              </h1>
-              <p className="mt-2 font-display text-base sm:text-lg text-amber-100 font-bold">
-                Legendary Wild West Card Game
-              </p>
-              <p className="mt-2 text-sm text-amber-100/75 leading-relaxed max-w-lg">
+              <div className="px-kicker">Spaghetti Western Online Multiplayer</div>
+              <h1 className="px-title mt-4">BANG!</h1>
+              <p className="px-subtitle mt-2">Huyền Thoại Cao Bồi Miền Tây</p>
+              <p className="px-copy mt-4 max-w-lg">
                 Tạo phòng trực tuyến, gửi link mời bạn bè hoặc thêm AI Bots để đủ 4–7 tay súng.
               </p>
             </div>
 
             {/* Decorative fanned cards */}
-            <div className="relative mt-6 mb-2 flex items-end justify-center h-[168px] sm:h-[192px] select-none">
-              <div className="absolute -rotate-[18deg] -translate-x-[132px] translate-y-2 opacity-90 drop-shadow-2xl">
+            <div className="px-card-shelf select-none">
+              <div className="absolute z-10 -rotate-[18deg] -translate-x-[132px] translate-y-2">
                 <PlayingCard
                   card={{
                     id: 'showcase_missed',
@@ -219,7 +194,7 @@ export function LandingScreen({
                   compact
                 />
               </div>
-              <div className="absolute rotate-[18deg] translate-x-[132px] translate-y-2 opacity-90 drop-shadow-2xl">
+              <div className="absolute z-10 rotate-[18deg] translate-x-[132px] translate-y-2">
                 <PlayingCard
                   card={{
                     id: 'showcase_beer',
@@ -232,7 +207,7 @@ export function LandingScreen({
                   compact
                 />
               </div>
-              <div className="relative z-10 -translate-y-1 drop-shadow-2xl">
+              <div className="relative z-10 -translate-y-1">
                 <PlayingCard
                   card={{
                     id: 'showcase_bang',
@@ -247,57 +222,53 @@ export function LandingScreen({
               </div>
             </div>
 
-            <div className="relative grid grid-cols-3 gap-2 mt-4 text-center">
+            <div className="px-stats">
               {[
-                { icon: '🃏', title: '80 Lá Bài', sub: 'Đủ 22 loại chuẩn' },
-                { icon: '🤠', title: '16 Nhân Vật', sub: 'Kỹ năng độc đáo' },
-                { icon: '🔊', title: 'Âm Thanh', sub: 'Súng đạn & VFX' },
+                { icon: '80', title: '80 Lá Bài', sub: 'Đủ 22 loại chuẩn' },
+                { icon: '16', title: '16 Nhân Vật', sub: 'Kỹ năng độc đáo' },
+                { icon: 'SFX', title: 'Âm Thanh', sub: 'Súng đạn & VFX' },
               ].map((it) => (
-                <div
-                  key={it.title}
-                  className="rounded-xl bg-black/35 border border-amber-800/60 px-2 py-2"
-                >
-                  <div className="text-lg leading-none">{it.icon}</div>
-                  <div className="mt-1 text-[11px] sm:text-xs font-bold text-amber-200">{it.title}</div>
-                  <div className="text-[9.5px] sm:text-[10px] text-amber-200/60">{it.sub}</div>
+                <div key={it.title} className="px-stat">
+                  <div className="px-stat-icon">{it.icon}</div>
+                  <div className="px-stat-title">{it.title}</div>
+                  <div className="px-stat-sub">{it.sub}</div>
                 </div>
               ))}
             </div>
           </section>
 
           {/* Entry panel */}
-          <section className="parchment-card rounded-3xl border-2 border-amber-700/80 p-5 sm:p-7 shadow-2xl flex flex-col gap-4">
-            <div className="text-center">
-              <h2 className="font-western text-2xl sm:text-3xl text-[#3b1c06]">Vào Bàn</h2>
-              <p className="text-xs sm:text-sm text-[#5c3416] mt-1">
+          <section className="px-parchment flex flex-col gap-4">
+            <div className="px-entry-head">
+              <h2 className="px-entry-title">Vào Bàn</h2>
+              <p className="px-entry-sub">
                 Chơi online qua Firebase Firestore hoặc thử ngay với AI Bots.
               </p>
             </div>
 
             <ErrorBanner error={error} showRulesHint={errorRulesHint} onDismiss={onDismissError} />
 
-            <div className="bg-amber-950/10 p-3.5 rounded-xl border border-amber-900/30">
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-[#5c3416] mb-1">
+            <div className="px-field">
+              <label htmlFor="lobby-player-name" className="px-label">
                 Tên Tay Súng Của Bạn
               </label>
               <input
+                id="lobby-player-name"
                 type="text"
                 maxLength={22}
                 value={playerName}
                 onChange={(e) => onNameChange(e.target.value)}
                 placeholder="Nhập biệt danh cao bồi..."
-                className="w-full px-3.5 py-2.5 rounded-xl bg-white/95 border-2 border-amber-900/40 text-stone-900 font-bold text-sm focus:outline-none focus:border-amber-700"
+                className="px-input"
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 flex-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 flex-1">
               {/* Create */}
-              <div className="bg-amber-950/10 p-3.5 rounded-xl border border-amber-900/30 flex flex-col justify-between gap-3">
+              <div className="px-inset-parchment">
                 <div>
-                  <h3 className="font-display font-bold text-sm sm:text-base text-[#3b1c06]">
-                    TẠO PHÒNG MỚI
-                  </h3>
-                  <p className="text-[11.5px] text-[#5c3416] mt-1 leading-snug">
+                  <h3 className="px-inset-title">Tạo Phòng Mới</h3>
+                  <p className="px-inset-copy mt-1">
                     Khởi tạo phòng trên máy chủ, lấy mã 4 ký tự và link mời bạn bè.
                   </p>
                 </div>
@@ -305,22 +276,17 @@ export function LandingScreen({
                   type="button"
                   disabled={busy}
                   onClick={handleCreate}
-                  className="w-full py-2.5 rounded-xl bg-gradient-to-b from-amber-600 to-amber-800 hover:from-amber-500 hover:to-amber-700 disabled:opacity-50 text-amber-50 font-display font-bold text-xs sm:text-sm shadow-lg border border-amber-300/50 transition-all cursor-pointer"
+                  className="px-btn px-btn-block"
                 >
-                  {busy ? '⏳ Đang xử lý...' : '➕ Create Room'}
+                  {busy ? 'ĐANG XỬ LÝ...' : 'TẠO PHÒNG'}
                 </button>
               </div>
 
               {/* Join */}
-              <form
-                onSubmit={handleJoin}
-                className="bg-amber-950/10 p-3.5 rounded-xl border border-amber-900/30 flex flex-col justify-between gap-3"
-              >
+              <form onSubmit={handleJoin} className="px-inset-parchment">
                 <div>
-                  <h3 className="font-display font-bold text-sm sm:text-base text-[#3b1c06]">
-                    VÀO PHÒNG BẰNG MÃ
-                  </h3>
-                  <p className="text-[11.5px] text-[#5c3416] mt-1 leading-snug">
+                  <h3 className="px-inset-title">Vào Phòng Bằng Mã</h3>
+                  <p className="px-inset-copy mt-1">
                     Nhập mã phòng 4 ký tự do chủ phòng gửi cho bạn:
                   </p>
                 </div>
@@ -329,31 +295,34 @@ export function LandingScreen({
                     type="text"
                     maxLength={4}
                     value={codeInput}
-                    onChange={(e) => setCodeInput(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
+                    onChange={(e) =>
+                      setCodeInput(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))
+                    }
                     placeholder="ABCD"
-                    className="w-24 px-2 py-2 rounded-xl bg-white/95 border-2 border-amber-900/40 text-stone-900 font-western text-center text-base uppercase tracking-widest focus:outline-none focus:border-amber-700"
+                    className="px-input px-input-code"
+                    aria-label="Mã phòng 4 ký tự"
                   />
                   <button
                     type="submit"
                     disabled={busy}
-                    className="flex-1 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-700 disabled:opacity-50 text-white font-display font-bold text-xs sm:text-sm shadow-lg border border-emerald-400/40 transition-all cursor-pointer"
+                    className="px-btn px-btn-green flex-1"
                   >
-                    🚪 Vào Phòng
+                    VÀO PHÒNG
                   </button>
                 </div>
               </form>
             </div>
 
-            <div className="pt-1 border-t border-amber-900/25 text-center space-y-2">
+            <div className="px-entry-footer">
               <button
                 type="button"
                 onClick={onPlayOffline}
                 disabled={busy}
-                className="w-full py-2.5 rounded-xl bg-gradient-to-b from-[#6b3410] to-[#4a220a] hover:from-[#7d3f16] hover:to-[#5a2a0d] text-amber-100 font-display font-bold text-xs sm:text-sm shadow border border-amber-500/40 transition-all cursor-pointer"
+                className="px-btn px-btn-wood px-btn-block"
               >
-                ⚡ CHƠi OFFLINE VỚI AI BOTS
+                CHƠI OFFLINE VỚI AI BOTS
               </button>
-              <p className="text-[10.5px] text-[#5c3416]/85">
+              <p className="px-entry-note">
                 Chế độ offline có đầy đủ 4–7 người, chọn vai trò, chia 2 nhân vật chọn 1 và 16 nhân vật.
               </p>
             </div>
@@ -392,50 +361,38 @@ export function OnlineChatPanel({
   const sendQuick = (msg) => onSend?.(msg);
 
   return (
-    <div className={`rounded-xl bg-[#130a04]/85 border border-amber-800/60 overflow-hidden flex flex-col ${className}`}>
-      <div className="px-3 py-1 bg-[#26150a]/90 border-b border-amber-800/50 flex items-center justify-between shrink-0">
-        <span className="text-[11px] font-display font-bold uppercase tracking-wider text-amber-300">
-          💬 Trò chuyện
-        </span>
+    <div className={`px-chat ${className}`}>
+      <div className="px-chat-head">
+        <span className="px-chat-title">Trò chuyện</span>
         <div className="flex items-center gap-2">
-          <span className="text-[10px] text-amber-200/55">{chats.length} tin nhắn</span>
+          <span className="px-chat-count">{chats.length} tin</span>
           {onClose && (
             <button
               type="button"
               onClick={onClose}
-              className="px-1.5 py-0.5 rounded bg-stone-800 hover:bg-stone-700 text-amber-200 text-[10px] font-bold cursor-pointer"
+              className="px-chat-close"
               title="Đóng chat"
+              aria-label="Đóng chat"
             >
-              ✕
+              X
             </button>
           )}
         </div>
       </div>
 
-      <div
-        ref={listRef}
-        className={`${heightClass} overflow-y-auto px-2.5 py-1.5 space-y-1 text-[11px] leading-snug`}
-      >
+      <div ref={listRef} className={`px-chat-list ${heightClass}`}>
         {chats.length === 0 ? (
-          <div className="text-amber-200/45 italic py-2 text-center">
-            Gửi tin nhắn tới cả bàn...
-          </div>
+          <div className="px-chat-empty">Gửi tin nhắn tới cả bàn...</div>
         ) : (
           chats.map((c) => {
             const mine = c.senderClientId && c.senderClientId === clientId;
             return (
               <div
                 key={c.id || `${c.ts}_${c.senderName}_${c.text}`}
-                className={`flex ${mine ? 'justify-end' : 'justify-start'}`}
+                className={`px-chat-row ${mine ? 'is-mine' : ''}`}
               >
-                <div
-                  className={`max-w-[88%] px-2 py-1 rounded-lg border ${
-                    mine
-                      ? 'bg-amber-900/70 border-amber-600/60 text-amber-50'
-                      : 'bg-stone-900/85 border-stone-700/70 text-amber-100'
-                  }`}
-                >
-                  <span className={`font-bold ${mine ? 'text-amber-200' : 'text-amber-400'}`}>
+                <div className={`px-chat-bubble ${mine ? 'is-mine' : ''}`}>
+                  <span className={`px-chat-sender ${mine ? 'is-mine' : ''}`}>
                     {mine ? 'Bạn' : c.senderName}:
                   </span>{' '}
                   <span className="break-words">{c.text}</span>
@@ -446,31 +403,29 @@ export function OnlineChatPanel({
         )}
       </div>
 
-      <form onSubmit={submit} className="flex gap-1 px-2 pt-1.5 border-t border-amber-900/40 shrink-0">
+      <form onSubmit={submit} className="px-chat-form">
         <input
           type="text"
           maxLength={120}
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder="Nhắn tin..."
-          className="flex-1 min-w-0 px-2 py-1 rounded bg-stone-900 border border-amber-700/60 text-[11px] text-amber-100 focus:outline-none focus:border-amber-400"
+          className="px-input px-input-sm flex-1 min-w-0"
+          aria-label="Nội dung tin nhắn"
         />
-        <button
-          type="submit"
-          className="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-500 text-stone-950 font-bold text-[10.5px] cursor-pointer"
-        >
-          Gửi
+        <button type="submit" className="px-btn px-btn-green px-btn-sm">
+          GỬI
         </button>
       </form>
 
       {!compact && (
-        <div className="grid grid-cols-2 gap-1 px-2 py-1.5 shrink-0">
-          {['🤠 Yeehaw!', '🙏 Đừng bắn!', '🔫 Bắn đi!', '🍺 Cụng ly!'].map((msg) => (
+        <div className="px-chat-quick">
+          {['Yeehaw!', 'Đừng bắn!', 'Bắn đi!', 'Cụng ly!'].map((msg) => (
             <button
               key={msg}
               type="button"
               onClick={() => sendQuick(msg)}
-              className="px-1.5 py-1 rounded bg-amber-950/90 hover:bg-amber-800 text-[10px] text-amber-200 border border-amber-700/50 truncate cursor-pointer"
+              className="px-chat-quick-btn"
             >
               {msg}
             </button>
@@ -528,9 +483,9 @@ export function WaitingRoom({
   };
 
   return (
-    <div className="min-h-screen wood-surface flex flex-col">
+    <div className="px-screen min-h-screen flex flex-col">
       <LobbyTopBar
-        badgeText="🟢 Online: Đang chờ trong phòng"
+        badgeText="Online: Đang chờ trong phòng"
         badgeTone="online"
         roomCode={room.roomCode}
         muted={muted}
@@ -539,36 +494,32 @@ export function WaitingRoom({
         onLeave={onLeave}
       />
 
-      <main className="flex-1 w-full max-w-[1180px] mx-auto px-3 sm:px-5 py-6 flex items-center justify-center">
-        <div className="w-full rounded-3xl border-2 border-amber-700/80 bg-gradient-to-b from-[#2b180c]/97 to-[#150a05]/98 shadow-2xl p-5 sm:p-7 space-y-5">
-          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-amber-800/60 pb-4">
+      <main className="flex-1 w-full max-w-[1180px] mx-auto px-4 sm:px-6 py-8 flex items-center justify-center">
+        <div className="w-full px-panel space-y-6">
+          <div className="flex flex-wrap items-start justify-between gap-4 border-b-4 border-[#120b06] pb-4">
             <div>
-              <div className="text-[11px] uppercase tracking-[0.2em] text-amber-400/85 font-bold">
-                Phòng Trực Tuyến
-              </div>
-              <div className="flex flex-wrap items-center gap-3 mt-1.5">
-                <span className="font-western text-4xl sm:text-5xl text-amber-300 tracking-[0.22em] drop-shadow">
-                  {room.roomCode}
-                </span>
+              <div className="px-panel-sub">Phòng trực tuyến</div>
+              <div className="flex flex-wrap items-center gap-3 mt-2">
+                <span className="px-room-code">{room.roomCode}</span>
                 <button
                   type="button"
                   onClick={handleCopyCode}
-                  className="px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-stone-950 font-bold text-xs shadow transition cursor-pointer"
+                  className="px-btn px-btn-sm"
                 >
-                  {copied === 'code' ? '✅ Đã chép mã!' : '📋 Sao chép mã'}
+                  {copied === 'code' ? 'ĐÃ CHÉP MÃ' : 'SAO CHÉP MÃ'}
                 </button>
                 <button
                   type="button"
                   onClick={handleCopyLink}
-                  className="px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-xs shadow border border-emerald-300/60 transition cursor-pointer"
+                  className="px-btn px-btn-green px-btn-sm"
                 >
-                  {copied === 'link' ? '✅ Đã chép link!' : '🔗 Sao chép link mời'}
+                  {copied === 'link' ? 'ĐÃ CHÉP LINK' : 'SAO CHÉP LINK'}
                 </button>
                 {copied === 'fail' && (
-                  <span className="text-[11px] text-rose-300">Không thể sao chép tự động.</span>
+                  <span className="px-panel-sub">Không thể sao chép tự động.</span>
                 )}
               </div>
-              <p className="text-xs text-amber-100/65 mt-2">
+              <p className="px-panel-sub mt-2">
                 Chia sẻ mã hoặc link mời. Cần từ 4 đến 7 tay súng để bắt đầu ván đấu.
               </p>
             </div>
@@ -580,17 +531,17 @@ export function WaitingRoom({
                     type="button"
                     onClick={onAddBot}
                     disabled={count >= 7}
-                    className="px-3.5 py-2.5 rounded-xl bg-sky-800 hover:bg-sky-700 disabled:opacity-45 text-white font-bold text-xs border border-sky-400/50 transition cursor-pointer"
+                    className="px-btn px-btn-green px-btn-sm"
                   >
-                    ➕ Thêm Bot
+                    THÊM BOT
                   </button>
                   <button
                     type="button"
                     onClick={onRemoveBot}
                     disabled={botCount === 0}
-                    className="px-3.5 py-2.5 rounded-xl bg-stone-700 hover:bg-stone-600 disabled:opacity-45 text-stone-100 font-bold text-xs border border-stone-500/50 transition cursor-pointer"
+                    className="px-btn px-btn-wood px-btn-sm"
                   >
-                    ➖ Xóa Bot
+                    XÓA BOT
                   </button>
                 </>
               )}
@@ -602,12 +553,10 @@ export function WaitingRoom({
           <div className="grid grid-cols-1 lg:grid-cols-[1.35fr_0.65fr] gap-4 items-start">
             <div className="space-y-4">
               {/* Role distribution */}
-              <div className="rounded-2xl bg-black/30 border border-amber-800/50 p-3.5">
+              <div className="px-inset">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                  <span className="font-display font-bold text-sm text-amber-200">
-                    🎯 Vai Trò ({count}/7 tay súng)
-                  </span>
-                  <span className="text-[11px] font-semibold text-amber-300/85">
+                  <span className="px-panel-title">Vai Trò ({count}/7 tay súng)</span>
+                  <span className="px-panel-sub">
                     {count < 4
                       ? `Cần thêm ${4 - count} người nữa để bắt đầu`
                       : `Sẵn sàng với ${count} người chơi`}
@@ -621,7 +570,7 @@ export function WaitingRoom({
                       return (
                         <span
                           key={role}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-950/70 border border-amber-700/60 text-xs font-bold text-amber-100"
+                          className="px-chip px-chip-amber"
                         >
                           <RoleEmblem role={role} className="w-4 h-4" />
                           {n}× {ROLE_META[role].viName}
@@ -630,13 +579,13 @@ export function WaitingRoom({
                     })}
                   </div>
                 ) : (
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 opacity-60">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 opacity-60">
                     {Object.values(ROLES).map((role) => (
                       <div
                         key={role}
-                        className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-stone-900/70 border border-stone-700/60 text-[11px] text-amber-100/80"
+                        className="px-chip whitespace-normal text-left"
                       >
-                        <RoleEmblem role={role} className="w-3.5 h-3.5" />
+                        <RoleEmblem role={role} className="w-4 h-4 shrink-0" />
                         {ROLE_META[role].viName}
                       </div>
                     ))}
@@ -645,12 +594,10 @@ export function WaitingRoom({
               </div>
 
               {/* Roster */}
-              <div className="rounded-2xl bg-black/30 border border-amber-800/50 p-3.5">
-                <div className="flex items-center justify-between mb-2.5">
-                  <span className="font-display font-bold text-sm text-amber-200">
-                    🤠 Danh Sách Tay Súng
-                  </span>
-                  <span className="text-[11px] text-amber-200/60">
+              <div className="px-inset">
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <span className="px-panel-title">Danh Sách Tay Súng</span>
+                  <span className="px-panel-sub">
                     {members.filter((m) => !m.isBot).length} người • {botCount} bot
                   </span>
                 </div>
@@ -661,42 +608,28 @@ export function WaitingRoom({
                     return (
                       <div
                         key={m.clientId}
-                        className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border ${
-                          m.isHost
-                            ? 'bg-amber-950/60 border-amber-500/70'
-                            : 'bg-stone-900/75 border-stone-700/70'
-                        }`}
+                        className={`px-roster-row ${m.isHost ? 'is-host' : ''} ${m.isBot ? 'is-bot' : ''}`}
                       >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <div
-                            className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold shrink-0 border ${
-                              m.isBot
-                                ? 'bg-sky-950 border-sky-500/60 text-sky-200'
-                                : 'bg-amber-900 border-amber-500/60 text-amber-100'
-                            }`}
-                          >
-                            {m.isBot ? '🤖' : '🤠'}
+                        <div className="flex items-center gap-2 min-w-0">
+                          <div className={`px-roster-avatar ${m.isBot ? 'is-bot' : ''}`}>
+                            {m.isBot ? 'AI' : 'CB'}
                           </div>
                           <div className="min-w-0">
-                            <div className="text-sm font-bold text-amber-100 truncate">
+                            <div className="px-roster-name">
                               {idx + 1}. {m.name}{' '}
-                              {isMe && <span className="text-emerald-400 text-xs">(Bạn)</span>}
+                              {isMe && <span className="text-[#2ea370]">(Bạn)</span>}
                             </div>
-                            <div className="text-[10.5px] text-amber-200/60">
+                            <div className="px-roster-meta">
                               {m.isHost ? 'Chủ phòng' : m.isBot ? 'AI Bot' : 'Tay súng trực tuyến'}
                             </div>
                           </div>
                         </div>
                         <span
-                          className={`px-2 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${
-                            m.isHost
-                              ? 'bg-amber-500 text-stone-950'
-                              : m.isBot
-                                ? 'bg-sky-700 text-white'
-                                : 'bg-stone-700 text-stone-100'
+                          className={`px-roster-badge ${
+                            m.isHost ? '' : m.isBot ? 'is-bot' : 'is-ready'
                           }`}
                         >
-                          {m.isHost ? '⭐ Chủ phòng' : m.isBot ? '🤖 AI Bot' : '🔫 Sẵn sàng'}
+                          {m.isHost ? 'CHỦ PHÒNG' : m.isBot ? 'AI BOT' : 'SẴN SÀNG'}
                         </span>
                       </div>
                     );
@@ -711,22 +644,20 @@ export function WaitingRoom({
                     type="button"
                     disabled={!canStart}
                     onClick={onStartMatch}
-                    className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-red-900 via-amber-700 to-red-900 disabled:opacity-45 hover:from-red-800 hover:via-amber-600 hover:to-red-800 text-amber-50 font-western text-lg tracking-wide shadow-xl border border-amber-400/60 transition-all cursor-pointer"
+                    className="px-btn px-btn-red px-btn-block px-btn-start"
                   >
                     START GAME
                   </button>
                   {!canStart && (
-                    <p className="text-center text-[11px] text-amber-200/65">
+                    <p className="px-panel-sub text-center">
                       Cần từ 4 đến 7 người chơi. Hãy mời thêm bạn bè hoặc thêm AI Bot.
                     </p>
                   )}
                 </div>
               ) : (
-                <div className="rounded-2xl bg-amber-950/45 border border-amber-700/50 p-4 text-center">
-                  <div className="text-sm font-bold text-amber-200">
-                    ⏳ Đang chờ chủ phòng bắt đầu ván đấu...
-                  </div>
-                  <p className="text-[11px] text-amber-100/60 mt-1">
+                <div className="px-inset text-center">
+                  <div className="px-panel-title">Đang chờ chủ phòng bắt đầu ván đấu...</div>
+                  <p className="px-panel-sub mt-1">
                     Bạn có thể trò chuyện với mọi người trong lúc chờ.
                   </p>
                 </div>
@@ -734,16 +665,16 @@ export function WaitingRoom({
             </div>
 
             {/* Lobby chat */}
-            <div className="space-y-3">
+            <div className="space-y-4">
               <OnlineChatPanel
                 chats={room.chats || []}
                 clientId={clientId}
                 onSend={onSendChat}
                 heightClass="h-[280px] sm:h-[320px]"
               />
-              <div className="rounded-xl bg-black/30 border border-amber-800/45 p-3 text-[11px] text-amber-100/70 leading-relaxed">
-                <div className="font-bold text-amber-300 mb-1">💡 Mẹo nhanh</div>
-                <ul className="list-disc pl-4 space-y-1">
+              <div className="px-inset">
+                <div className="px-panel-title mb-1">Mẹo Nhanh</div>
+                <ul className="px-tips">
                   <li>Mỗi người chơi nhận 1 vai trò bí mật; Cảnh sát trưởng lộ mặt và +1 máu.</li>
                   <li>AI Bot có thể được thêm/bớt ở góc trên bên phải.</li>
                   <li>Link mời tự điền mã phòng khi bạn bè mở lên.</li>
