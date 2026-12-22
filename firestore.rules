@@ -1,0 +1,41 @@
+rules_version = '2';
+
+// Stopgap rules for BANG! Online.
+// The app does not use Firebase Auth yet, so these rules cannot verify who is
+// host/guest. They still block room deletion, limit payload sizes and stop
+// inbox documents from being deleted. For full protection enable App Check
+// and add Firebase Auth + uid-based rules (see SECURITY.md).
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /rooms/{roomCode} {
+      // Guests read a room by code before joining; listing all rooms is blocked.
+      allow get: if true;
+      allow list: if false;
+
+      allow create, update: if roomCode.matches('^[A-Z0-9]{4}$')
+        && request.resource.data.roomCode == roomCode
+        && request.resource.data.status in ['LOBBY', 'PLAYING', 'CLOSED']
+        && request.resource.data.members is list
+        && request.resource.data.members.size() >= 1
+        && request.resource.data.members.size() <= 7
+        && (!('chats' in request.resource.data)
+          || (request.resource.data.chats is list && request.resource.data.chats.size() <= 100));
+
+      // The app never deletes room documents.
+      allow delete: if false;
+
+      match /actions/{clientId} {
+        // Host listens to the actions collection; guests only write their own inbox.
+        allow get, list: if true;
+
+        allow create, update: if clientId.matches('^[A-Za-z0-9_]+$')
+          && request.resource.data.clientId == clientId
+          && request.resource.data.items is list
+          && request.resource.data.items.size() <= 50;
+
+        // Legacy single-action docs have no `items` field and may be cleaned up.
+        allow delete: if !('items' in resource.data);
+      }
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "rules": {
+    "presence": {
+      "$roomCode": {
+        ".read": true,
+        ".write": true,
+        "$clientId": {
+          ".validate": "!newData.exists() || (newData.child('clientId').val() == $clientId && newData.child('online').isBoolean() && newData.child('lastSeen').isNumber() && (!newData.hasChild('name') || (newData.child('name').isString() && newData.child('name').val().length <= 22)))"
+        }
+      }
+    }
+  }
+}

@@ -35,7 +35,7 @@ Bật **Realtime Database** cho project `bang-boardgame1`, chọn vùng **asia-s
 
 `https://bang-boardgame1-default-rtdb.asia-southeast1.firebasedatabase.app`
 
-Dán Rules sau vào tab Rules của Realtime Database (chỉ mở nhánh `presence`):
+Dán Rules trong `database.rules.json` vào tab Rules của Realtime Database (chỉ mở nhánh `presence` và validate shape):
 
 ```json
 {
@@ -43,7 +43,10 @@ Dán Rules sau vào tab Rules của Realtime Database (chỉ mở nhánh `presen
     "presence": {
       "$roomCode": {
         ".read": true,
-        ".write": true
+        ".write": true,
+        "$clientId": {
+          ".validate": "!newData.exists() || (newData.child('clientId').val() == $clientId && newData.child('online').isBoolean() && newData.child('lastSeen').isNumber() && (!newData.hasChild('name') || (newData.child('name').isString() && newData.child('name').val().length <= 22)))"
+        }
       }
     }
   }
@@ -51,6 +54,10 @@ Dán Rules sau vào tab Rules của Realtime Database (chỉ mở nhánh `presen
 ```
 
 Realtime Database chỉ lưu trạng thái online (`presence/{roomCode}/{clientId}`), được xóa tự động bởi `onDisconnect` khi đóng tab/mất mạng. Trạng thái kết nối được đồng bộ theo sự kiện (lần đầu kết nối, reconnect, quay lại tab), không còn ghi heartbeat mỗi 5 giây. Trạng thái trận đấu, chat và hàng đợi hành động vẫn nằm trên Firestore; mỗi khách chỉ ghi một document inbox `actions/{clientId}` thay vì tạo + xóa từng action.
+
+### Bảo mật API key và Rules
+
+Firebase Web API key luôn nằm trong bundle trình duyệt nên **không thể ẩn**. Cần giới hạn key theo HTTP referrer/API, bật App Check, publish `firestore.rules` và xoay key định kỳ. Xem hướng dẫn đầy đủ tại [`SECURITY.md`](SECURITY.md).
 
 ## Cấu trúc chính
 
